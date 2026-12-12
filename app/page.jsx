@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
+import { Flood, Power, CheckOn, OfflinePlan, saveOffline } from "@/components/Features";
 
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
@@ -53,6 +54,7 @@ function Prepare({ lang, setPoints }) {
     setBusy(true); setPlan(null);
     const p = await api("/api/briefing", { address: addr || "Mission District", lang });
     setPlan(p); setBusy(false);
+    if (!p.error) saveOffline(p, addr || "Mission District");
     const pts = [];
     if (p.home) pts.push({ ...p.home, name: addr || "You", type: "home" });
     (p.places || []).forEach((pl) => pl.geo && pts.push({ ...pl.geo, name: pl.name, type: pl.type, note: pl.address }));
@@ -69,7 +71,7 @@ function Prepare({ lang, setPoints }) {
       {plan && !plan.error && (
         <div className="grid">
           <div className="card">
-            <h3>Your risk briefing</h3>
+            <h3>Your risk briefing <span className="pill confirmed" style={{ float: "right" }}>✓ saved offline</span></h3>
             <p>{plan.summary}</p>
             {(plan.hazards || []).map((h, i) => <div key={i} style={{ margin: "6px 0" }}><span className={"pill " + h.level}>{h.level}</span> <b>{h.name}</b> — {h.why} <Src url={h.source} /></div>)}
             <h3 style={{ marginTop: 14 }}>Check on</h3>
@@ -169,7 +171,7 @@ export default function Home() {
   const [points, setPoints] = useState([]);
   useEffect(() => { api("/api/alerts?lang=" + encodeURIComponent(lang)).then(setAlerts).catch((e) => setAlerts({ error: String(e) })); }, [lang]);
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
-  const TABS = [["prepare", "🧭 Prepare"], ["alerts", "🚨 Live alerts"], ["rumor", "🔎 Rumor vs real"], ["aftermath", "🤝 Get help"], ["map", "🗺️ Map & cams"]];
+  const TABS = [["prepare", "🧭 Prepare"], ["flood", "🌊 Flood watch"], ["alerts", "🚨 Live alerts"], ["power", "⚡ Power"], ["rumor", "🔎 Rumor vs real"], ["checkon", "💛 Check on mom"], ["aftermath", "🤝 Get help"], ["map", "🗺️ Map & cams"], ["offline", "📴 Offline plan"]];
   return (
     <div className="wrap">
       <header>
@@ -182,7 +184,11 @@ export default function Home() {
       {tab === "alerts" && <Alerts alerts={alerts} />}
       {tab === "rumor" && <Rumor lang={lang} />}
       {tab === "aftermath" && <Aftermath lang={lang} />}
-      {(tab === "map" || tab === "prepare") && (
+      {tab === "flood" && <Flood lang={lang} />}
+      {tab === "power" && <Power lang={lang} />}
+      {tab === "checkon" && <CheckOn lang={lang} setPoints={setPoints} />}
+      {tab === "offline" && <OfflinePlan />}
+      {(tab === "map" || tab === "prepare" || tab === "checkon") && (
         <div className="card" style={{ marginTop: 14 }}>
           <h3>Map</h3>
           <SFMap points={[...points, ...(tab === "map" ? camPts : [])]} />
