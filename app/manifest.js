@@ -4,6 +4,8 @@ export default function manifest() {
     short_name: "Karl Knows",
     description: "Your SF disaster sidekick. Prepared before. Helped after.",
     start_url: "/",
+    scope: "/",
+    orientation: "portrait",
     display: "standalone",
     background_color: "#E7EAE8",
     theme_color: "#E7EAE8",
