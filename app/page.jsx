@@ -328,6 +328,7 @@ function HomeInner() {
               <h1>{view === "before" ? "Prepare" : "Act"}</h1>
               <p className="muted">{view === "before" ? "Before it hits: know your risk, make your plan." : "During and after: what's happening, who to check on, where to get help."}</p>
             </div>
+            {view === "during" && <TapForHelp alerts={alerts} onGoPeople={() => go("during", "people")} />}
             <TabBar tab={tab} setTab={setTab} tabs={MODES[view].tabs} />
             <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} /></div>
             <div key={tab} className="panel">
