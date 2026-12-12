@@ -26,7 +26,7 @@ async function rawPOST(req) {
 
     if (!hasClaude()) {
       return Response.json({
-        demo: true,
+        fallback: true,
         home,
         summary: hazards.search.answer || "",
         hazards: [],

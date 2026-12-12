@@ -12,7 +12,7 @@ async function rawPOST(req) {
       { search_depth: "advanced" },
       3
     );
-    if (!hasClaude()) return Response.json({ demo: true, summary: search.answer, sources: search.results });
+    if (!hasClaude()) return Response.json({ fallback: true, summary: search.answer, sources: search.results });
     const sys = `You are Karl's aftermath navigator for San Francisco residents. From the sources only, list the help this person likely qualifies for, with concrete next steps. Never invent phone numbers or URLs. ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,

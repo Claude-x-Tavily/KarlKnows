@@ -26,7 +26,7 @@ async function rawPOST(req) {
     ];
     const pack = (r) => (r.results || []).map((x) => ({ title: x.title, url: x.url, snippet: (x.content || "").slice(0, 200) }));
     if (!hasClaude())
-      return Response.json({ demo: true, verdict: "unverified", explanation: search.answer, sources: search.results, tavily: via });
+      return Response.json({ fallback: true, verdict: "unverified", explanation: search.answer, sources: search.results, tavily: via });
     const sys = `You are Karl's rumor-vs-reality checker for San Francisco. Judge the claim ONLY against the sources. Prefer official sources (sf.gov, sfdem.org, SF72, NWS, PG&E, BART, SFMTA, Caltrans, CHP). Today is ${new Date().toDateString()}. If the claim says something is happening now, but the only matching evidence (including the verified local facts) is about an earlier event, the verdict is "outdated": give the date of that event and say you cannot confirm current conditions. Use "unverified" only when no source describes the claimed event at all, past or present. Never say a place is safe. ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,

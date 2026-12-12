@@ -1,5 +1,5 @@
 import { cachedRoute } from "@/lib/cache";
-import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
+import { searchAndExtract, sourcesBlock, tavilySearch } from "@/lib/tavily";
 import { factsBlock, activeFacts } from "@/lib/sfFacts";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
@@ -20,16 +20,21 @@ async function forecast() {
 async function rawGET(req) {
   const lang = new URL(req.url).searchParams.get("lang") || "English";
   try {
-    const [fc, web] = await Promise.all([
+    const [fc, web, official] = await Promise.all([
       forecast(),
+      tavilySearch("San Francisco free sandbags distribution location hours this week storm preparedness", {
+        include_domains: ["sfpublicworks.org", "sf.gov", "sfdem.org", "sfpuc.gov", "sf72.org"], max_results: 5, search_depth: "advanced", include_raw_content: false,
+      }).catch(() => ({ results: [] })),
       searchAndExtract("San Francisco flooding flood watch storm sandbags king tide this week", { topic: "news", time_range: "week" }, 2),
     ]);
     if (!hasClaude()) return Response.json({ today: activeFacts().filter((f) => f.today), forecast: fc, outlook: web.search.answer, sources: web.search.results });
     const out = await askClaudeJSON(
       `You are Karl's flood desk for San Francisco. Combine the official NWS forecast with recent reporting to give a calm flood outlook. Only state what sources support. ${langLine(lang)}`,
-      `NWS FORECAST (next periods): ${JSON.stringify(fc)}\n\nVERIFIED LOCAL FACTS (trust these, cite their URLs):\n${factsBlock()}\n\nRECENT REPORTING:\n${sourcesBlock(web.search, web.extracted)}\n\nReturn JSON: {"risk":"low|moderate|high","headline":"one line","outlook":"2-3 sentences","hotspots":[{"area":"SF neighborhood or street","why":"","source":"url"}],"actions":["max 5 concrete flood-prep steps, e.g. SF Public Works free sandbags"],"sources":[{"title":"","url":""}]}`
+      `NWS FORECAST (next periods): ${JSON.stringify(fc)}\n\nVERIFIED LOCAL FACTS (trust these, cite their URLs):\n${factsBlock()}\n\nOFFICIAL CITY PAGES (live):\n${(official.results || []).map((r, i) => `[O${i + 1}] ${r.title} (${r.url})\n${r.content}`).join("\n\n")}\n\nRECENT REPORTING:\n${sourcesBlock(web.search, web.extracted)}\n\nReturn JSON: {"risk":"low|moderate|high","headline":"one line","outlook":"2-3 sentences","hotspots":[{"area":"SF neighborhood or street","why":"","source":"url"}],"actions":["max 5 concrete flood-prep steps, e.g. SF Public Works free sandbags"],"sources":[{"title":"","url":""}],"today":[{"text":"time-sensitive action available TODAY (${new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" })}) per the official pages, e.g. a sandbag giveaway with place and hours; empty list if none is confirmed for today","url":"source url"}]}`
     );
-    return Response.json({ ...out, forecast: fc, today: activeFacts().filter((f) => f.today) });
+    const live = (out.today || []).filter((t) => t?.text && t?.url);
+    // Prefer what the official pages say today (live); fall back to cited facts that haven't expired.
+    return Response.json({ ...out, forecast: fc, today: live.length ? live : activeFacts().filter((f) => f.today) });
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }

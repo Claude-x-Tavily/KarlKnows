@@ -43,7 +43,7 @@ async function rawGET(req) {
     const images = (news.images || []).filter((i) => i?.url).slice(0, 4).map((i) => ({ url: i.url, description: i.description || "" }));
     const tavily = [{ api: "search", what: "news, last 24h, with images", n: (news.results || []).length }];
     const items = (news.results || []).map((r) => ({ title: r.title, url: r.url, content: r.content, date: r.published_date }));
-    if (!hasClaude()) return Response.json({ demo: true, nws, items, images, tavily, digest: news.answer || "" });
+    if (!hasClaude()) return Response.json({ fallback: true, nws, items, images, tavily, digest: news.answer || "" });
 
     const sys = `You are Karl, a San Francisco emergency alert desk. Summarize what's happening in SF right now from official NWS alerts and the last 24h of news. Only include items actually about San Francisco or the Bay Area. Be calm and precise.${forYou} ${langLine(lang)}`;
     const out = await askClaudeJSON(
