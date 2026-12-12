@@ -126,6 +126,8 @@ async function claudeTurn(system, messages, onText) {
         const b = blocks[ev.index];
         if (ev.delta.type === "text_delta") { b.text = (b.text || "") + ev.delta.text; onText(ev.delta.text); }
         else if (ev.delta.type === "input_json_delta") b._json += ev.delta.partial_json;
+        else if (ev.delta.type === "thinking_delta") b.thinking = (b.thinking || "") + ev.delta.thinking;
+        else if (ev.delta.type === "signature_delta") b.signature = (b.signature || "") + ev.delta.signature;
       } else if (ev.type === "content_block_stop") {
         const b = blocks[ev.index];
         if (b?.type === "tool_use") { try { b.input = b._json ? JSON.parse(b._json) : {}; } catch { b.input = {}; } delete b._json; }
@@ -133,7 +135,7 @@ async function claudeTurn(system, messages, onText) {
       else if (ev.type === "error") throw new Error(ev.error?.message || "stream error");
     }
   }
-  return { blocks: blocks.filter(Boolean).filter((b) => b.type !== "text" || b.text), stop };
+  return { blocks: blocks.filter(Boolean).filter((b) => (b.type !== "text" || b.text) && (b.type !== "thinking" || (b.thinking && b.signature))), stop };
 }
 
 export async function POST(req) {
