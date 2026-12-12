@@ -97,6 +97,7 @@ export function TapForHelp({ alerts, onGoPeople }) {
   const top = (alerts?.alerts || [])[0];
   const circleMsg = `Karl Knows alert: ${alerts?.headline || "SF emergency"}. I'm checking in. Are you safe? Reply OK or call me.`;
   const phones = people.map((p) => p.phone).filter(Boolean).join(",");
+  useEffect(() => { if (tier === "high") setOpen(true); }, [tier]);
 
   return (
     <div style={{ margin: "10px 0" }}>
@@ -111,7 +112,7 @@ export function TapForHelp({ alerts, onGoPeople }) {
           animation: tier === "high" ? "p 1.2s infinite" : "none",
         }}
       >
-        {label} <span style={{ fontWeight: 400, fontSize: 13 }}>· {st.toUpperCase()}</span>
+        {label} <span style={{ fontWeight: 400, fontSize: 13 }}>· {alerts?.demo ? "DEMO · " : ""}{st.toUpperCase()}</span>
       </button>
       {open && (
         <div className="card" style={{ marginTop: 8 }}>

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
+import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
 import { AccountProvider, AccountButton, useAccount } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
 
@@ -255,6 +256,8 @@ function HomeInner() {
         </section>
         <AlertsBanner alerts={alerts} />
         <TapForHelp alerts={alerts} onGoPeople={() => setTab("people")} />
+        <AlertWatcher alerts={alerts} />
+        <AlertControls area={area} setAlerts={setAlerts} goAct={() => setTab("alerts")} />
         <AskKarl setPoints={setPoints} />
         <ModeSwitch mode={mode} setMode={setMode} />
         <TabBar tab={tab} setTab={setTab} tabs={MODES[mode].tabs} />
