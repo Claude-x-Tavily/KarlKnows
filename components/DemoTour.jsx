@@ -32,29 +32,41 @@ function typeInto(input, text) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const tabTo = async (re) => { const t = byText(re, ".tabs button, [role=tab]"); if (t) { t.click(); await sleep(450); } };
+const card = (re) => [...document.querySelectorAll(".card")].find((e) => e.offsetParent !== null && re.test(e.textContent || ""));
+
 const STEPS = [
-  { title: "Meet Alex", what: "You're Alex: Marina, 2 kids, no car, with Mom (82, on oxygen) and 4 others in your circle. Karl tailors everything to that.",
-    show: async () => { await nav(/^Home$/); return document.querySelector(".home") || document.querySelector(".city3d") || smallestWith(/Karl knows San Francisco/); } },
-  { title: "Fog-o-meter + quake drill", what: "A readiness score built from what you've actually done. Practice drills (flood or drop-cover-hold-on) raise it.", cta: "🫨 Start quake drill",
+  { title: "1 · Meet Alex", say: "You're Alex: Marina, 2 kids, no car, with Mom (82, on oxygen) and 4 others in your circle. Karl knows all of it and tailors everything.",
+    show: async () => { await nav(/^Home$/); return document.querySelector(".home") || smallestWith(/Karl knows San Francisco/); } },
+  { title: "2 · Fog-o-meter + quake drill", say: "A readiness score from what you've actually done. Drills like drop, cover, hold on clear the fog.", cta: "🫨 Start quake drill",
     show: async () => { await nav(/^Home$/); return smallestWith(/Fog-o-meter/); },
     act: async () => { (byText(/Practice: quake/) || byText(/Practice/))?.click(); } },
-  { title: "Ask Karl: is Mom okay?", what: "The agent. Claude plans, calls Tavily + live tools in parallel (watch the steps), then answers for YOUR family with sources.", cta: "▶ Ask “Is my mom okay?”",
+  { title: "3 · Right now: air, heat, Karl Watch", say: "Live air quality and heat for your block, and Karl Watch: Tavily checks the news every 10 minutes and pings you about anything new nearby.",
+    show: async () => { await nav(/^Home$/); return card(/Karl Watch/) || smallestWith(/Karl Watch/); } },
+  { title: "4 · Prepare: flood + do this today", say: "Official NWS forecast plus live city pages via Tavily, boiled down to one thing to do today (like free sandbags).",
+    show: async () => { await nav(/Prepare/); await tabTo(/Flood & forecast/); return await waitFor(() => smallestWith(/Do this today/) || document.querySelector(".panel"), 6000); } },
+  { title: "5 · Your Marina plan (cited, offline)", say: "Karl researches YOUR address: hazards, go-bag, nearest shelters on the map. Open “How Karl got this” to see every Tavily call. It's saved for offline use.", cta: "🧭 Build my plan",
+    show: async () => { await nav(/Prepare/); await tabTo(/My plan/); return await waitFor(() => document.querySelector(".panel")); },
+    act: async () => { byText(/Build my plan/)?.click(); } },
+  { title: "6 · Live map: quakes + cams", say: "USGS quakes and live Caltrans cameras on one map of the city.",
+    show: async () => { await nav(/Prepare/); await tabTo(/Map & cams/); return await waitFor(() => document.querySelector(".map, .leaflet-container")?.closest(".card") || document.querySelector(".panel")); } },
+  { title: "7 · Ask Karl: is Mom okay?", say: "The agent. Claude plans, calls Tavily + live tools in parallel (watch the steps), remembers past questions, and answers for your family with sources.", cta: "▶ Ask “Is my mom okay?”",
     show: async () => { await nav(/^Home$/); return document.getElementById("ask-karl"); },
     act: async () => { byText(/Is my mom okay/)?.click(); } },
-  { title: "Rumor or real?", what: "Heard Folsom St is underwater? Karl checks officials vs. what people post, and flags old storm videos as Outdated.", cta: "🕵️ Check the Folsom rumor",
-    show: async () => { await nav(/Prepare/); byText(/Rumor check/)?.click(); await sleep(400); return await waitFor(() => document.querySelector("input[placeholder^='Heard something']")?.closest(".panel, div")); },
+  { title: "8 · Rumor or real?", say: "“Folsom St is underwater”? Karl compares officials with what people post, and flags recycled storm videos as Outdated.", cta: "🕵️ Check the Folsom rumor",
+    show: async () => { await nav(/Prepare/); await tabTo(/Rumor check/); return await waitFor(() => document.querySelector("input[placeholder^='Heard something']")?.closest(".panel, div")); },
     act: async () => {
       const i = await waitFor(() => document.querySelector("input[placeholder^='Heard something']"));
       if (!i) return;
       typeInto(i, "Folsom St is underwater, avoid the Mission!"); await sleep(150);
-      (byText(/Rumor or real/) || null)?.click();
+      byText(/Rumor or real/)?.click();
     } },
-  { title: "Flash flood warning", what: "Simulate an emergency: Karl jumps to Act, the SOS button turns red, and one tap texts your whole circle. Simulated for the demo only.", cta: "🌊 Simulate flood warning",
-    show: async () => { await nav(/^Act/); return smallestWith(/TAP FOR HELP|Tap for help|Stay ready|Check on your people/i); },
-    act: async () => { const b = byText(/Simulate flood warning/, "main button, .wrap button, button"); b ? b.click() : (location.href = location.pathname + "?demo=flood"); } },
-  { title: "Neighbors", what: "Your neighborhood community: official alerts auto-post, safety check-ins, offers & requests matched by Karl, and verified help drives with Karl Coins.",
-    show: async () => { await nav(/Neighbors/); await sleep(400); return document.querySelector(".cm, .community") || smallestWith(/Announcements|Neighbors chat|Discover neighborhoods/); } },
-  { title: "Talk to Karl", what: "Tap the mic and ask out loud, e.g. “A flash flood warning just came in, what do I do?”. Karl answers by voice, in your language.", cta: "🎙️ Start talking",
+  { title: "9 · Act: flash flood → SOS", say: "Simulated emergency: SOS turns red, one tap texts your whole circle, My people checks on each of them, Get help finds aid you qualify for.", cta: "🌊 Simulate flood warning",
+    show: async () => { await nav(/^Act/); return smallestWith(/TAP FOR HELP|Stay ready|Check on your people/i); },
+    act: async () => { const b = byText(/Simulate flood warning/); b ? b.click() : (location.href = location.pathname + "?demo=flood"); } },
+  { title: "10 · Neighbors", say: "Your neighborhood: alerts auto-post, safety check-ins, type @karl in any chat, ✨ Catch me up summarizes it, and verified help drives run on Karl Coins.",
+    show: async () => { await nav(/Neighbors/); await sleep(400); return document.querySelector(".cm") || smallestWith(/Discover neighborhoods|Announcements/); } },
+  { title: "11 · Talk to Karl, in your language", say: "Tap the mic and ask out loud. Karl answers by voice in your language. Change language and profile from the top bar.", cta: "🎙️ Start talking",
     show: async () => { await nav(/^Home$/); return document.getElementById("ask-karl"); },
     act: async () => { document.getElementById("ask-mic")?.click(); } },
 ];
@@ -100,7 +112,7 @@ export function DemoTour() {
           <button onClick={close} aria-label="Close tour" style={{ background: "none", border: 0, color: "#fff", fontSize: 16, cursor: "pointer" }}>✕</button>
         </div>
         <div style={{ fontSize: 17, fontWeight: 800, margin: "6px 0 2px" }}>{s.title}</div>
-        <div style={{ fontSize: 14, opacity: .9, lineHeight: 1.4 }}>{s.what}</div>
+        <div style={{ fontSize: 14, opacity: .9, lineHeight: 1.4 }}>{s.say}</div>
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
           {s.act && <button disabled={busy} onClick={act} style={{ background: "#f5c542", color: "#1a1200", border: 0, borderRadius: 999, padding: "9px 16px", fontWeight: 800, cursor: "pointer" }}>{s.cta}</button>}
           <span style={{ flex: 1 }} />
