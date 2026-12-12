@@ -1,6 +1,7 @@
 // "Ask Karl": an agent loop. Claude plans, calls Karl's capabilities as tools (in parallel when it can),
 // and streams one personalized answer. Streams NDJSON events so the UI can show each step live.
 import { tavilySearch, tavilyExtract, tavilyResearch } from "@/lib/tavily";
+import { recall, remember } from "@/lib/memory";
 import { GET as alertsGET } from "../alerts/route";
 import { GET as floodGET } from "../flood/route";
 import { GET as powerGET } from "../power/route";
@@ -18,6 +19,8 @@ const post = async (h, body) =>
   (await h(new Request(BASE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))).json();
 
 const TOOLS = [
+  { name: "karl_memory", label: "Karl's memory", description: "Karl's memory for this person and their area: their past questions and answers, what neighbors recently asked, past risk briefings for the area, recent community rumor checks, and the street's real history of flooding/outages (Tavily). Call it in your first round for anything about their home or area.",
+    input_schema: { type: "object", properties: { area: { type: "string", description: "street address or neighborhood" } } } },
   { name: "tavily_search", label: "Tavily search", description: "Search the live web with Tavily. Use for anything current or specific not covered by the other tools. Returns titles, urls, snippets and a short answer.",
     input_schema: { type: "object", properties: { query: { type: "string" }, topic: { type: "string", enum: ["general", "news"] }, time_range: { type: "string", enum: ["day", "week", "month", "year"] } }, required: ["query"] } },
   { name: "tavily_extract", label: "Tavily extract", description: "Read the full text of up to 3 web pages (official SF pages, news articles) to confirm details before you rely on them.",
@@ -44,6 +47,7 @@ const LABEL = Object.fromEntries(TOOLS.map((t) => [t.name, t.label]));
 async function runTool(name, input, ctx) {
   const lang = ctx.lang;
   switch (name) {
+    case "karl_memory": return recall({ area: input.area || ctx.area, owner: ctx.owner });
     case "tavily_search": {
       const r = await tavilySearch(input.query, { topic: input.topic || "general", ...(input.time_range ? { time_range: input.time_range } : {}), max_results: 6 });
       return { answer: r.answer, results: (r.results || []).map((x) => ({ title: x.title, url: x.url, content: (x.content || "").slice(0, 500), date: x.published_date })) };
@@ -71,6 +75,7 @@ function summarize(name, r) {
   if (!r) return "no result";
   if (r.error) return "error: " + String(r.error).slice(0, 80);
   if (name === "tavily_search") return `${(r.results || []).length} results`;
+  if (name === "karl_memory") return `${r.yourPastQuestions?.length || 0} of your past questions · ${r.pastRiskBriefingsForArea?.length || 0} past briefings nearby · ${r.neighborsRecentlyAsked?.length || 0} neighbor questions · ${r.streetHistory?.sources?.length || 0} history sources`;
   if (name === "tavily_extract") return `read ${r.length} page${r.length === 1 ? "" : "s"}`;
   return r.headline || r.verdict || r.status || r.risk || (r.summary || "").slice(0, 90) || "done";
 }
@@ -117,7 +122,8 @@ async function claudeTurn(system, messages, onText) {
 }
 
 export async function POST(req) {
-  const { question, history = [], profile = {}, people = [], simulatedAlert = null } = await req.json();
+  const { question, history = [], profile = {}, people = [], simulatedAlert = null, owner = "" } = await req.json();
+  const area = profile.address || profile.neighborhood || "";
   const lang = profile.language || "English";
   const now = new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "full", timeStyle: "short" });
   const system = `You are Karl, a calm, warm San Francisco disaster sidekick ("Prepared before. Helped after."). It is ${now} in SF.
@@ -137,6 +143,7 @@ Treat it as the current situation for this drill and plan around it, but label i
 - Before your first tool call, write one short sentence of plan (e.g. "Checking live alerts and flood risk near your home in the Marina.").
 - Call several tools in the SAME turn when they are independent; they run in parallel. Aim for 2-5 tool calls total, at most 3 rounds.
 - Use the person's home address/neighborhood and needs as tool inputs without asking them for it again.
+- Karl has memory: call karl_memory in your FIRST round (alongside other tools) and weave in what's relevant, e.g. "Last time you asked about…", "Neighbors in the Marina have been asking about…", "In the Jan 2023 storms, streets near you flooded (source)". Only cite street history the sources support.
 - Prefer the Karl tools for SF alerts/flood/power/home risk/rumors/people/aftermath; use tavily_search + tavily_extract for anything else. Avoid tavily_research unless truly needed (slow).
 - Only state facts the tools returned. Cite sources inline as markdown links. If nothing current is reported, say so plainly.
 
@@ -151,7 +158,8 @@ ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
   const stream = new ReadableStream({
     async start(controller) {
       const send = (o) => controller.enqueue(new TextEncoder().encode(JSON.stringify(o) + "\n"));
-      const ctx = { lang };
+      const ctx = { lang, area, owner: simulatedAlert ? "" : owner };
+      let finalText = "";
       let n = 0;
       try {
         for (let round = 0; round < 4; round++) {
@@ -159,9 +167,10 @@ ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
           const { blocks, stop } = await claudeTurn(
             last ? system + "\n\nYou have no more tool budget: write the final answer now." : system,
             msgs,
-            (d) => send({ t: "text", d })
+            (d) => { finalText += d; send({ t: "text", d }); }
           );
           msgs.push({ role: "assistant", content: blocks });
+          if (stop === "tool_use") finalText = "";
           const uses = blocks.filter((b) => b.type === "tool_use");
           if (stop !== "tool_use" || !uses.length) break;
           send({ t: "round", round: round + 1, count: uses.length });
@@ -178,6 +187,7 @@ ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
           msgs.push({ role: "user", content: results });
         }
         send({ t: "done", steps: n });
+        if (!simulatedAlert) await remember({ area, owner, q: question, a: finalText });
       } catch (e) {
         send({ t: "error", error: String(e.message || e) });
       }

@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount, AccountPanel } from "@/components/Account";
 import { usePeople } from "@/components/People";
 
 const ICON = {
+  karl_memory: "🧠",
   tavily_search: "🔎", tavily_extract: "📄", tavily_research: "🧠", sf_live_alerts: "🚨", flood_outlook: "🌊",
   power_outages: "⚡", home_risk_briefing: "🧭", check_rumor: "🕵️", check_on_person: "💛", aftermath_help: "🤝",
 };
@@ -15,6 +16,25 @@ const SUGGEST = [
   "I heard BART is shut down. Is that true?",
   "The power just went out. What now?",
 ];
+
+// Voice: speech-to-text in, text-to-speech out, in the profile's language.
+const VOICE = { English: "en-US", "Español": "es-US", "中文": "zh-CN", Tagalog: "fil-PH", "Tiếng Việt": "vi-VN", "Русский": "ru-RU" };
+const plain = (md) => md.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*#_`>]/g, "").replace(/^\s*\d+[.)]\s+/gm, "").replace(/^\s*[-•]\s+/gm, "").replace(/\bSources?:.*$/gims, "");
+function speak(text, lang) {
+  try {
+    const synth = window.speechSynthesis; if (!synth) return;
+    synth.cancel();
+    const code = VOICE[lang] || "en-US";
+    const u = new SpeechSynthesisUtterance(plain(text).slice(0, 1800));
+    u.lang = code; u.rate = 1.02;
+    const v = synth.getVoices().find((x) => x.lang?.toLowerCase().startsWith(code.slice(0, 2).toLowerCase()));
+    if (v) u.voice = v;
+    synth.speak(u);
+  } catch {}
+}
+function deviceId() {
+  try { let id = localStorage.getItem("karl-device-id"); if (!id) { id = "dev-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("karl-device-id", id); } return id; } catch { return ""; }
+}
 
 // Tiny markdown: **bold**, [links](url), bullets, numbered lists, line breaks.
 function inline(s, key) {
@@ -76,8 +96,31 @@ export function AskKarl({ setPoints, alerts }) {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [turns, setTurns] = useState([]); // {q, thoughts:[], steps:[], answer, error}
+  const [listening, setListening] = useState(false);
+  const [talk, setTalk] = useState(false);
+  const [canListen, setCanListen] = useState(false);
+  const recRef = useRef(null);
+  const lang = a?.profile?.language || "English";
+  useEffect(() => {
+    setCanListen(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
+    try { setTalk(localStorage.getItem("karl-talk") === "1"); } catch {}
+    window.speechSynthesis?.getVoices();
+  }, []);
+  function toggleTalk() { const n = !talk; setTalk(n); try { localStorage.setItem("karl-talk", n ? "1" : "0"); } catch {} if (!n) window.speechSynthesis?.cancel(); }
+  function listen() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    if (listening) { recRef.current?.stop(); return; }
+    const r = new SR();
+    r.lang = VOICE[lang] || "en-US"; r.interimResults = true; r.maxAlternatives = 1;
+    let final = "";
+    r.onresult = (e) => { let t = ""; for (const res of e.results) t += res[0].transcript; setQ(t); if (e.results[e.results.length - 1].isFinal) final = t; };
+    r.onend = () => { setListening(false); if (final.trim()) { if (!talk) { setTalk(true); try { localStorage.setItem("karl-talk", "1"); } catch {} } ask(final, true); } };
+    r.onerror = () => setListening(false);
+    recRef.current = r; setListening(true); window.speechSynthesis?.cancel(); r.start();
+  }
 
-  async function ask(question) {
+  async function ask(question, voice) {
     const text = (question || q).trim();
     if (!text || busy) return;
     setQ(""); setBusy(true);
@@ -89,7 +132,7 @@ export function AskKarl({ setPoints, alerts }) {
     try {
       const res = await fetch("/api/ask", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, history, profile: a?.profile || {}, people: people.map(({ name, address, needs }) => ({ name, address, needs })), simulatedAlert: alerts?.demo ? { headline: alerts.headline, alerts: alerts.alerts } : null }),
+        body: JSON.stringify({ question: text, history, profile: a?.profile || {}, people: people.map(({ name, address, needs }) => ({ name, address, needs })), simulatedAlert: alerts?.demo ? { headline: alerts.headline, alerts: alerts.alerts } : null, owner: a?.demo ? "demo" : a?.user?.id || deviceId() }),
       });
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -117,6 +160,7 @@ export function AskKarl({ setPoints, alerts }) {
         }
       }
       if (pts.length && setPoints) setPoints(pts);
+      if ((voice || talk) && cur.answer && !cur.error) speak(cur.answer, lang);
     } catch (e) { cur.error = String(e.message || e); upd(); }
     setBusy(false);
   }
@@ -127,7 +171,9 @@ export function AskKarl({ setPoints, alerts }) {
         <h3>🧠 Ask Karl <span className="muted" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· an agent that plans, checks live sources, and answers for you</span></h3>
         <ProfileChip />
         <div className="row">
-          <input placeholder="Ask anything: 'Should I worry about flooding at home this weekend?'" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
+          {canListen && <button className="tab" onClick={listen} title="Talk to Karl" aria-label="Talk to Karl" style={listening ? { background: "var(--bad)", color: "#fff", borderColor: "var(--bad)", animation: "p 1.2s infinite" } : {}}>{listening ? "● Listening…" : "🎙️"}</button>}
+          <input placeholder={listening ? "Listening… ask Karl out loud" : "Ask anything, or tap 🎙️ and just talk"} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
+          <button className="tab" onClick={toggleTalk} title={talk ? "Karl reads answers aloud" : "Karl stays quiet"} aria-label="Toggle spoken answers">{talk ? "🔊" : "🔈"}</button>
           <button className="go" disabled={busy || !q.trim()} onClick={() => ask()}>{busy ? "Karl is working…" : "Ask Karl"}</button>
         </div>
         {turns.length === 0 && (
@@ -157,7 +203,7 @@ export function AskKarl({ setPoints, alerts }) {
             {!busy || k < turns.length - 1 ? <div className="src" style={{ marginTop: 6 }}>{t.steps.length} tool call{t.steps.length === 1 ? "" : "s"} · Claude + Tavily</div> : null}
           </div>
           <div className="card">
-            <h3>Karl's answer</h3>
+            <h3>Karl's answer {t.answer && !t.error && <button className="tab" style={{ float: "right", padding: "2px 10px", fontSize: 12 }} onClick={() => speak(t.answer, lang)}>🔊 Read aloud</button>}</h3>
             {t.error && <p>⚠️ {t.error}</p>}
             {t.answer ? <Md text={t.answer} /> : !t.error && <p className="spin">{t.steps.some((s) => s.state === "run") ? "Gathering live facts…" : "Thinking…"}</p>}
           </div>
