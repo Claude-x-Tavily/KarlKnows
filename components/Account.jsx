@@ -23,7 +23,7 @@ const DEMO_PEOPLE = [
 const isDemo = () => { try { return localStorage.getItem(DKEY) === "1"; } catch { return false; } };
 // Entry choices for the landing page: signed in, guest (local profile, no account) or demo.
 const GKEY = "karl-guest";
-export function continueAsGuest() { try { localStorage.setItem(GKEY, "1"); } catch {} }
+export function continueAsGuest() { try { localStorage.setItem(GKEY, "1"); localStorage.setItem("kk-entered", "guest"); } catch {} }
 export function enterDemo() {
   if (isDemo()) return;
   localStorage.setItem("kk-onboarded", "1");
@@ -40,6 +40,7 @@ export function exitDemo() {
   back("karl-people", "karl-backup-people");
   localStorage.removeItem(DKEY);
   localStorage.removeItem(GKEY);
+  localStorage.removeItem("kk-entered");
   location.href = location.pathname;
 }
 
@@ -193,13 +194,18 @@ export function AccountPanel({ onClose }) {
             </div>
           ) : a.enabled ? (
             <>
-              <h3>Sign in to sync across devices</h3>
+              <h3>Sign in or sign up</h3>
+              <p className="src" style={{ margin: "0 0 6px" }}>New or returning, it's the same: we email you a one-tap link. No password.</p>
               <div className="row">
                 <input type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} />
                 <button className="go" disabled={!email} onClick={send}>Email me a link</button>
               </div>
               {msg && <p className="muted">{msg}</p>}
-              <p className="src" style={{ marginTop: 8 }}>Just looking? <a href="#" onClick={(e) => { e.preventDefault(); enterDemo(); }}>Try the demo user</a>, no email needed.</p>
+              <div className="row" style={{ marginTop: 10 }}>
+                {!a.guest && <button className="tab" onClick={() => { a.continueAsGuest(); onClose && onClose(); }}>Continue as guest</button>}
+                <button className="tab" onClick={enterDemo} style={{ background: "var(--warn)", color: "#1a1200", borderColor: "var(--warn)" }}>▶ Try demo</button>
+              </div>
+              <p className="src" style={{ marginTop: 6 }}>Guest keeps everything on this device. Demo loads a sample family so you can see Karl in action.</p>
             </>
           ) : (
             <p className="src">{a.ready ? <>Sign-in isn't configured on this deployment yet; your profile is saved on this device. <a href="#" onClick={(e) => { e.preventDefault(); enterDemo(); }}>Try the demo user</a>.</> : "Loading…"}</p>
