@@ -1,0 +1,185 @@
+// "Ask Karl": an agent loop. Claude plans, calls Karl's capabilities as tools (in parallel when it can),
+// and streams one personalized answer. Streams NDJSON events so the UI can show each step live.
+import { tavilySearch, tavilyExtract, tavilyResearch } from "@/lib/tavily";
+import { GET as alertsGET } from "../alerts/route";
+import { GET as floodGET } from "../flood/route";
+import { GET as powerGET } from "../power/route";
+import { POST as briefingPOST } from "../briefing/route";
+import { POST as rumorPOST } from "../rumor/route";
+import { POST as checkonPOST } from "../checkon/route";
+import { POST as aftermathPOST } from "../aftermath/route";
+
+export const maxDuration = 300;
+const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
+const BASE = "http://karl.local";
+
+const get = async (h, path) => (await h(new Request(BASE + path))).json();
+const post = async (h, body) =>
+  (await h(new Request(BASE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))).json();
+
+const TOOLS = [
+  { name: "tavily_search", label: "Tavily search", description: "Search the live web with Tavily. Use for anything current or specific not covered by the other tools. Returns titles, urls, snippets and a short answer.",
+    input_schema: { type: "object", properties: { query: { type: "string" }, topic: { type: "string", enum: ["general", "news"] }, time_range: { type: "string", enum: ["day", "week", "month", "year"] } }, required: ["query"] } },
+  { name: "tavily_extract", label: "Tavily extract", description: "Read the full text of up to 3 web pages (official SF pages, news articles) to confirm details before you rely on them.",
+    input_schema: { type: "object", properties: { urls: { type: "array", items: { type: "string" }, maxItems: 3 } }, required: ["urls"] } },
+  { name: "tavily_research", label: "Tavily deep research", description: "Slow (30-50s) multi-source deep research report. Only use for broad questions that need synthesis across many sources, never for quick facts.",
+    input_schema: { type: "object", properties: { question: { type: "string" } }, required: ["question"] } },
+  { name: "sf_live_alerts", label: "Live SF alerts (NWS + news)", description: "Current official NWS alerts and last-24h emergency news for San Francisco, triaged by severity.",
+    input_schema: { type: "object", properties: {} } },
+  { name: "flood_outlook", label: "Flood watch", description: "NWS forecast plus recent reporting: SF flood risk, hotspots and flood prep actions (sandbags etc).",
+    input_schema: { type: "object", properties: {} } },
+  { name: "power_outages", label: "Power watcher (PG&E)", description: "Current or recent PG&E power outages in SF, optionally near an area.",
+    input_schema: { type: "object", properties: { area: { type: "string" } } } },
+  { name: "home_risk_briefing", label: "Home risk briefing", description: "Hazards (quake, liquefaction, tsunami, flood, heat) for an SF address or neighborhood, a go-bag checklist and nearest shelters/help with map points.",
+    input_schema: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
+  { name: "check_rumor", label: "Rumor vs real", description: "Fact-check a claim the user heard against official sources and news. Returns a verdict with evidence.",
+    input_schema: { type: "object", properties: { claim: { type: "string" } }, required: ["claim"] } },
+  { name: "check_on_person", label: "Check on someone", description: "Check conditions near a loved one's SF address given their needs; returns status, a checklist, help services and a ready-to-send SMS.",
+    input_schema: { type: "object", properties: { name: { type: "string" }, address: { type: "string" }, needs: { type: "string" } }, required: ["name", "address"] } },
+  { name: "aftermath_help", label: "Aftermath help finder", description: "Programs and aid someone may qualify for after a disaster (FEMA, SF programs, renters, lost wages) with how to apply.",
+    input_schema: { type: "object", properties: { situation: { type: "string" } }, required: ["situation"] } },
+];
+const LABEL = Object.fromEntries(TOOLS.map((t) => [t.name, t.label]));
+
+async function runTool(name, input, ctx) {
+  const lang = ctx.lang;
+  switch (name) {
+    case "tavily_search": {
+      const r = await tavilySearch(input.query, { topic: input.topic || "general", ...(input.time_range ? { time_range: input.time_range } : {}), max_results: 6 });
+      return { answer: r.answer, results: (r.results || []).map((x) => ({ title: x.title, url: x.url, content: (x.content || "").slice(0, 500), date: x.published_date })) };
+    }
+    case "tavily_extract": {
+      const r = await tavilyExtract((input.urls || []).slice(0, 3));
+      return (r.results || []).map((x) => ({ url: x.url, content: (x.raw_content || "").slice(0, 3500) }));
+    }
+    case "tavily_research": {
+      const r = await tavilyResearch(input.question);
+      return { status: r.status, report: (r.content || r.report || JSON.stringify(r)).slice(0, 6000), sources: r.sources };
+    }
+    case "sf_live_alerts": return get(alertsGET, `/?lang=${encodeURIComponent(lang)}`);
+    case "flood_outlook": return get(floodGET, `/?lang=${encodeURIComponent(lang)}`);
+    case "power_outages": return get(powerGET, `/?lang=${encodeURIComponent(lang)}&area=${encodeURIComponent(input.area || "")}`);
+    case "home_risk_briefing": return post(briefingPOST, { address: input.address, lang });
+    case "check_rumor": return post(rumorPOST, { claim: input.claim, lang });
+    case "check_on_person": return post(checkonPOST, { ...input, lang });
+    case "aftermath_help": return post(aftermathPOST, { situation: input.situation, lang });
+    default: return { error: "unknown tool" };
+  }
+}
+
+function summarize(name, r) {
+  if (!r) return "no result";
+  if (r.error) return "error: " + String(r.error).slice(0, 80);
+  if (name === "tavily_search") return `${(r.results || []).length} results`;
+  if (name === "tavily_extract") return `read ${r.length} page${r.length === 1 ? "" : "s"}`;
+  return r.headline || r.verdict || r.status || r.risk || (r.summary || "").slice(0, 90) || "done";
+}
+
+// One streamed Claude turn. Emits text deltas, returns the assistant content blocks + stop reason.
+async function claudeTurn(system, messages, onText) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 2500, system, tools: TOOLS.map(({ label, ...t }) => t), messages, stream: true }),
+  });
+  if (!res.ok) throw new Error(`Claude ${res.status}: ${await res.text()}`);
+  const blocks = [];
+  let stop = null, buf = "";
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      let ev;
+      try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+      if (ev.type === "content_block_start") {
+        const b = { ...ev.content_block };
+        if (b.type === "tool_use") b._json = "";
+        blocks[ev.index] = b;
+      } else if (ev.type === "content_block_delta") {
+        const b = blocks[ev.index];
+        if (ev.delta.type === "text_delta") { b.text = (b.text || "") + ev.delta.text; onText(ev.delta.text); }
+        else if (ev.delta.type === "input_json_delta") b._json += ev.delta.partial_json;
+      } else if (ev.type === "content_block_stop") {
+        const b = blocks[ev.index];
+        if (b?.type === "tool_use") { try { b.input = b._json ? JSON.parse(b._json) : {}; } catch { b.input = {}; } delete b._json; }
+      } else if (ev.type === "message_delta") stop = ev.delta.stop_reason;
+      else if (ev.type === "error") throw new Error(ev.error?.message || "stream error");
+    }
+  }
+  return { blocks: blocks.filter(Boolean).filter((b) => b.type !== "text" || b.text), stop };
+}
+
+export async function POST(req) {
+  const { question, history = [], profile = {}, people = [] } = await req.json();
+  const lang = profile.language || "English";
+  const now = new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "full", timeStyle: "short" });
+  const system = `You are Karl, a calm, warm San Francisco disaster sidekick ("Prepared before. Helped after."). It is ${now} in SF.
+You answer one person's question by planning, then calling your tools to get live, sourced facts, then writing ONE short personalized answer.
+
+THE PERSON (personalize everything to this):
+- Name: ${profile.name || "unknown"}
+- Home: ${profile.address || "not given"}${profile.neighborhood ? ` (${profile.neighborhood})` : ""}
+- Language: ${lang}
+- Needs / household: ${profile.needs || "not given"}
+- Their people: ${people.length ? people.map((p) => `${p.name} at ${p.address}${p.needs ? ` (${p.needs})` : ""}`).join("; ") : "none saved"}
+
+HOW TO WORK:
+- Before your first tool call, write one short sentence of plan (e.g. "Checking live alerts and flood risk near your home in the Marina.").
+- Call several tools in the SAME turn when they are independent; they run in parallel. Aim for 2-5 tool calls total, at most 3 rounds.
+- Use the person's home address/neighborhood and needs as tool inputs without asking them for it again.
+- Prefer the Karl tools for SF alerts/flood/power/home risk/rumors/people/aftermath; use tavily_search + tavily_extract for anything else. Avoid tavily_research unless truly needed (slow).
+- Only state facts the tools returned. Cite sources inline as markdown links. If nothing current is reported, say so plainly.
+
+ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
+- Start with a bold one-line bottom line for THIS person.
+- Then "**What this means for you**" (2-4 bullets tied to their home and needs), then "**Do now**" (numbered, max 4 concrete steps), then sources.
+- If someone in their circle may be affected, say who and suggest checking on them.
+- If there is immediate danger to life, the first line tells them to call 911.`;
+
+  const msgs = [...history.slice(-6).map((m) => ({ role: m.role, content: m.content })), { role: "user", content: question }];
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (o) => controller.enqueue(new TextEncoder().encode(JSON.stringify(o) + "\n"));
+      const ctx = { lang };
+      let n = 0;
+      try {
+        for (let round = 0; round < 4; round++) {
+          const last = round === 3;
+          const { blocks, stop } = await claudeTurn(
+            last ? system + "\n\nYou have no more tool budget: write the final answer now." : system,
+            msgs,
+            (d) => send({ t: "text", d })
+          );
+          msgs.push({ role: "assistant", content: blocks });
+          const uses = blocks.filter((b) => b.type === "tool_use");
+          if (stop !== "tool_use" || !uses.length) break;
+          send({ t: "round", round: round + 1, count: uses.length });
+          const results = await Promise.all(
+            uses.map(async (u) => {
+              const id = ++n, t0 = Date.now();
+              send({ t: "step", id, tool: u.name, label: LABEL[u.name] || u.name, input: u.input });
+              let out;
+              try { out = await runTool(u.name, u.input, ctx); } catch (e) { out = { error: String(e.message || e) }; }
+              send({ t: "step_done", id, ms: Date.now() - t0, summary: summarize(u.name, out), ok: !out?.error, data: u.name === "check_on_person" || u.name === "home_risk_briefing" ? { home: out?.home, places: out?.places } : undefined });
+              return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out).slice(0, 9000) };
+            })
+          );
+          msgs.push({ role: "user", content: results });
+        }
+        send({ t: "done", steps: n });
+      } catch (e) {
+        send({ t: "error", error: String(e.message || e) });
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
+}

@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
+import { AccountProvider, AccountButton, useAccount } from "@/components/Account";
+import { AskKarl } from "@/components/AskKarl";
 
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
@@ -19,7 +21,7 @@ function AlertsBanner({ alerts }) {
   if (!alerts) return <div className="banner"><span className="dot" /> <span className="spin">Karl is checking NWS + live news for San Francisco…</span></div>;
   if (alerts.error) return <div className="banner">Alerts unavailable: {alerts.error}</div>;
   const st = alerts.status || "advisory";
-  return <div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}</span></div>;
+  return <div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}{alerts.forYou && <><br /><span style={{ opacity: .9 }}>✨ <b>For you:</b> {alerts.forYou}</span></>}</span></div>;
 }
 
 function Alerts({ alerts }) {
@@ -50,6 +52,9 @@ function Alerts({ alerts }) {
 
 function Prepare({ lang, setPoints }) {
   const [addr, setAddr] = useState("");
+  const acct = useAccount();
+  const home = acct?.profile?.address || acct?.profile?.neighborhood || "";
+  useEffect(() => { if (home && !addr) setAddr(home); }, [home]); // eslint-disable-line
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(null);
   async function go() {
@@ -187,20 +192,33 @@ function TabBar({ tab, setTab }) {
 
 const HEAD = "Karl knows San Francisco.";
 export default function Home() {
+  return <AccountProvider><HomeInner /></AccountProvider>;
+}
+
+function HomeInner() {
   const [tab, setTab] = useState("prepare");
   const [lang, setLang] = useState("English");
+  const { profile } = useAccount();
+  useEffect(() => { if (profile.language) setLang(profile.language); }, [profile.language]);
+  const area = profile.neighborhood || profile.address || "";
   const [alerts, setAlerts] = useState(null);
   const [points, setPoints] = useState([]);
-  useEffect(() => { api("/api/alerts?lang=" + encodeURIComponent(lang)).then(setAlerts).catch((e) => setAlerts({ error: String(e) })); }, [lang]);
+  useEffect(() => {
+    const qs = new URLSearchParams({ lang, area, needs: profile.needs || "" });
+    api("/api/alerts?" + qs).then(setAlerts).catch((e) => setAlerts({ error: String(e) }));
+  }, [lang, area, profile.needs]);
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
   return (
     <>
       <div className="sky" aria-hidden="true"><i className="fogband b1" /><i className="fogband b2" /><i className="fogband b3" /></div>
       <header className="topbar">
         <a className="brand" href="/"><Logo size={36} /><span className="wordmark">Karl Knows</span></a>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
+        <AccountButton />
+        </div>
       </header>
       <div className="wrap">
         <section className="hero">
@@ -210,6 +228,7 @@ export default function Home() {
         </section>
         <AlertsBanner alerts={alerts} />
         <TapForHelp alerts={alerts} onGoPeople={() => setTab("people")} />
+        <AskKarl setPoints={setPoints} />
         <TabBar tab={tab} setTab={setTab} />
         <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} /></div>
         <div key={tab} className="panel">
