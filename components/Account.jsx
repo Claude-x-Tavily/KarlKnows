@@ -13,10 +13,20 @@ const saveLocal = (p) => { try { localStorage.setItem(LKEY, JSON.stringify(p)); 
 // and restored on exit; nothing in demo mode is ever sent to Supabase.
 const DKEY = "karl-demo";
 export const DEMO_PROFILE = { name: "Alex (demo)", address: "3200 Fillmore St", neighborhood: "Marina", language: "English", needs: "2 kids (4 and 7), no car" };
-const DEMO_PEOPLE = [{ id: 1, name: "Mom", phone: "", address: "4200 Judah St, Outer Sunset", needs: "82, on oxygen, speaks Cantonese" }];
+const DEMO_PEOPLE = [
+  { id: 1, name: "Mom", phone: "", address: "4200 Judah St, Outer Sunset", needs: "82, on oxygen at home, speaks Cantonese, lives alone" },
+  { id: 2, name: "Sam (partner)", phone: "", address: "101 California St, Financial District", needs: "at work downtown, commutes by BART" },
+  { id: 3, name: "Maya's school", phone: "", address: "Marina Middle School, 3500 Fillmore St", needs: "7-year-old, pickup at 3 PM" },
+  { id: 4, name: "Diego (friend)", phone: "", address: "2400 Mission St, Mission District", needs: "garden-level basement apartment, no car" },
+  { id: 5, name: "Mrs. Chen (neighbor)", phone: "", address: "3150 Fillmore St, Marina", needs: "91, uses a walker, ground floor, hard of hearing" },
+];
 const isDemo = () => { try { return localStorage.getItem(DKEY) === "1"; } catch { return false; } };
+// Entry choices for the landing page: signed in, guest (local profile, no account) or demo.
+const GKEY = "karl-guest";
+export function continueAsGuest() { try { localStorage.setItem(GKEY, "1"); } catch {} }
 export function enterDemo() {
   if (isDemo()) return;
+  localStorage.setItem("kk-onboarded", "1");
   localStorage.setItem("karl-backup-profile", localStorage.getItem(LKEY) || "");
   localStorage.setItem("karl-backup-people", localStorage.getItem("karl-people") || "");
   localStorage.setItem(LKEY, JSON.stringify(DEMO_PROFILE));
@@ -29,6 +39,7 @@ export function exitDemo() {
   back(LKEY, "karl-backup-profile");
   back("karl-people", "karl-backup-people");
   localStorage.removeItem(DKEY);
+  localStorage.removeItem(GKEY);
   location.href = location.pathname;
 }
 
@@ -47,9 +58,12 @@ export function AccountProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(EMPTY);
   const [demo, setDemo] = useState(false);
+  const [guest, setGuest] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
 
   useEffect(() => {
     setProfile(loadLocal());
+    try { setGuest(localStorage.getItem(GKEY) === "1"); } catch {}
     if (isDemo()) { setDemo(true); setReady(true); return; }
     let sub;
     getClient().then(async (c) => {
@@ -80,7 +94,7 @@ export function AccountProvider({ children }) {
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
     if (error) throw error;
   }
-  async function signOut() { if (sb) await sb.auth.signOut(); setUser(null); }
+  async function signOut() { if (sb) await sb.auth.signOut(); setUser(null); try { localStorage.removeItem(GKEY); } catch {} setGuest(false); }
 
   // After a magic-link login with no saved remote profile, upload the device profile once.
   useEffect(() => {
@@ -89,8 +103,17 @@ export function AccountProvider({ children }) {
 
   const demoUser = demo ? { email: "demo@karlknows (simulated)", demo: true } : null;
   return (
-    <Ctx.Provider value={{ ready, enabled: !!sb, user: demoUser || user, demo, profile, saveProfile, signIn, signOut: demo ? exitDemo : signOut }}>
+    <Ctx.Provider value={{
+      ready, enabled: !!sb, user: demoUser || user, demo, guest, profile, saveProfile, signIn, signOut: demo ? exitDemo : signOut,
+      // For the landing page: mode is null until the person picks Sign in / Continue as guest / Try demo.
+      mode: demo ? "demo" : user ? "signed-in" : guest ? "guest" : null,
+      entered: !!(demo || user || guest),
+      continueAsGuest: () => { continueAsGuest(); setGuest(true); },
+      enterDemo, exitDemo,
+      openSignIn: () => setSignInOpen(true),
+    }}>
       {demo && <DemoRibbon />}
+      {signInOpen && <AccountPanel onClose={() => setSignInOpen(false)} />}
       {children}
     </Ctx.Provider>
   );
@@ -99,7 +122,7 @@ export function AccountProvider({ children }) {
 function DemoRibbon() {
   return (
     <div style={{ position: "sticky", top: 0, zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-      <span>🧪 DEMO MODE · simulated user "Alex" in the Marina, Mom in the Outer Sunset · nothing here is real or saved to an account</span>
+      <span>🧪 DEMO MODE · simulated user "Alex" in the Marina with 5 people in their circle · nothing here is real or saved to an account</span>
       <button onClick={() => { location.href = location.pathname + "?demo=flood"; }} style={{ background: "#1a1200", color: "#f5c542", border: 0, borderRadius: 999, padding: "4px 12px", fontWeight: 700, cursor: "pointer" }}>🌊 Simulate flood warning</button>
       <button onClick={exitDemo} style={{ background: "transparent", color: "#1a1200", border: "1px solid #1a1200", borderRadius: 999, padding: "3px 10px", fontWeight: 700, cursor: "pointer" }}>Exit demo</button>
     </div>
