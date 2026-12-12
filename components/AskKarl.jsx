@@ -3,39 +3,43 @@ import { useEffect, useRef, useState } from "react";
 import { useAccount, AccountPanel } from "@/components/Account";
 import { usePeople } from "@/components/People";
 import { ReadAloud } from "@/components/ReadAloud";
-import { VOICE, speak, stopSpeaking } from "@/lib/speech";
+import { ErrorNote, Icon, Loading, PhoneText, count } from "@/components/ui";
+import { NET_ERROR, inDemo } from "@/lib/client";
+import { VOICE, canSpeak, langCode, speak, stopSpeaking } from "@/lib/speech";
 
-const ICON = {
-  karl_memory: "🧠", quakes_and_tides: "🫨",
-  tavily_search: "🔎", tavily_extract: "📄", tavily_research: "🧠", sf_live_alerts: "🚨", flood_outlook: "🌊",
-  power_outages: "⚡", home_risk_briefing: "🧭", check_rumor: "🕵️", check_on_person: "💛", aftermath_help: "🤝",
+const STEP_LABEL = {
+  karl_memory: "Earlier questions and local history", quakes_and_tides: "Earthquakes and tides", tavily_search: "Web search",
+  tavily_extract: "Reading web pages", tavily_research: "Longer research", sf_live_alerts: "Live city alerts", flood_outlook: "Flood outlook",
+  power_outages: "Power outages", home_risk_briefing: "Risks near home", check_rumor: "Checking a rumor", check_on_person: "Checking on someone", aftermath_help: "Finding aid",
 };
 const SUGGEST_ALERT = ["A flash flood warning just came in. What do I do right now?", "Is Mom safe? What should I tell her?"];
 const SUGGEST = [
   "Is there anything I should worry about at home today?",
-  "A storm is coming this weekend. What should I do?",
+  "The power just went out. What now?",
   "Is my mom okay right now?",
+  "A storm is coming this weekend. What should I do?",
   "Was that an earthquake just now?",
   "I heard BART is shut down. Is that true?",
-  "The power just went out. What now?",
 ];
+const FAILED = "Karl couldn't finish that just now. Please try again in a moment.";
 
 function deviceId() {
   try { let id = localStorage.getItem("karl-device-id"); if (!id) { id = "dev-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("karl-device-id", id); } return id; } catch { return ""; }
 }
 
-// Tiny markdown: **bold**, [links](url), bullets, numbered lists, line breaks.
+// Tiny markdown: **bold**, [links](url), bullets, numbered lists, line breaks. Phone numbers become call links.
 function inline(s, key) {
   const parts = [];
   const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:[^)\s]+)\)/g;
   let last = 0, m, i = 0;
+  const text = (t) => parts.push(<PhoneText key={key + "t" + i++}>{t}</PhoneText>);
   while ((m = re.exec(s))) {
-    if (m.index > last) parts.push(s.slice(last, m.index));
+    if (m.index > last) text(s.slice(last, m.index));
     if (m[1]) parts.push(<b key={key + "b" + i++}>{m[1]}</b>);
     else parts.push(<a key={key + "a" + i++} href={m[3]} target="_blank" rel="noreferrer">{m[2]}</a>);
     last = re.lastIndex;
   }
-  parts.push(s.slice(last));
+  text(s.slice(last));
   return parts;
 }
 function Md({ text }) {
@@ -52,7 +56,7 @@ function Md({ text }) {
     } else {
       flush();
       if (h) out.push(<p key={idx}><b>{inline(h[1], idx)}</b></p>);
-      else if (line.trim()) out.push(<p key={idx} style={{ margin: "6px 0" }}>{inline(line, idx)}</p>);
+      else if (line.trim()) out.push(<p key={idx}>{inline(line, idx)}</p>);
     }
   });
   flush();
@@ -64,33 +68,50 @@ export function ProfileChip() {
   const [open, setOpen] = useState(false);
   if (!a) return null;
   const p = a.profile;
-  const bits = [p.neighborhood || p.address, p.needs, p.language !== "English" && p.language].filter(Boolean);
+  const bits = [p.neighborhood || p.address, p.needs].filter(Boolean);
   return (
-    <div className="row" style={{ alignItems: "center", margin: "4px 0 10px", fontSize: 13 }}>
-      {bits.length ? (
-        <span className="muted">✨ Personalized for <b style={{ color: "var(--text)" }}>{p.name || "you"}</b> · {bits.join(" · ")}</span>
-      ) : (
-        <span className="muted">Tell Karl where you live and what you need, and every answer gets personal.</span>
-      )}
-      <button className="tab" style={{ padding: "3px 10px", fontSize: 12 }} onClick={() => setOpen(true)}>{bits.length ? "Edit" : "Set up profile"}</button>
+    <div className="cluster ask-profile">
+      {bits.length > 0 && <span className="field-h">For <b>{p.name || "you"}</b> · {bits.join(" · ")}</span>}
+      <button type="button" className="linkish" onClick={() => setOpen(true)}>{bits.length ? "Edit profile" : "Set up profile for personal answers"}</button>
       {open && <AccountPanel onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
-export function AskKarl({ setPoints, alerts }) {
+// What Karl looked at for one answer.
+function Checks({ t, live }) {
+  if (!t.steps.length && !t.thoughts.length) return null;
+  const running = t.steps.filter((s) => s.state === "run").length;
+  return (
+    <details className="act-more" open={live}>
+      <summary>{running ? `Checking ${count(running, "live source")}…` : `How Karl checked this (${count(t.steps.length, "source")})`}</summary>
+      {t.thoughts.map((th, i) => <p key={"t" + i} className="field-h" lang={langCode(t.lang)}>{th}</p>)}
+      <ul className="ask-checks">
+        {t.steps.map((s) => (
+          <li key={s.id}>
+            {s.state !== "run" && <Icon name={s.state === "ok" ? "check" : "alert"} size={16} />} <b>{STEP_LABEL[s.tool] || "Another check"}</b>
+            <span className="muted">{s.state === "run" ? ": checking…" : s.state === "ok" ? (s.summary ? ": " + s.summary : "") : ": couldn't check"}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function AskKarl({ setPoints, alerts, lang = "English" }) {
   const a = useAccount();
   const [people] = usePeople();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const [turns, setTurns] = useState([]); // {q, thoughts:[], steps:[], answer, error}
+  const [turns, setTurns] = useState([]); // {q, lang, thoughts:[], steps:[], answer, error}
   const [listening, setListening] = useState(false);
   const [talk, setTalk] = useState(false);
   const [canListen, setCanListen] = useState(false);
+  const [canTalk, setCanTalk] = useState(false);
   const recRef = useRef(null);
-  const lang = a?.profile?.language || "English";
   useEffect(() => {
     setCanListen(!!(window.SpeechRecognition || window.webkitSpeechRecognition));
+    setCanTalk(canSpeak());
     try { setTalk(localStorage.getItem("karl-talk") === "1"); } catch {}
     window.speechSynthesis?.getVoices();
   }, []);
@@ -112,22 +133,30 @@ export function AskKarl({ setPoints, alerts }) {
     const text = (question || q).trim();
     if (!text || busy) return;
     setQ(""); setBusy(true);
-    const history = turns.filter((t) => t.answer).flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.answer }]);
-    const cur = { q: text, thoughts: [], steps: [], answer: "", buf: "" };
+    const history = turns.filter((t) => t.answer && !t.error).flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.answer }]);
+    const cur = { q: text, lang, thoughts: [], steps: [], answer: "", buf: "" };
     setTurns((ts) => [...ts, cur]);
     const upd = () => setTurns((ts) => [...ts.slice(0, -1), { ...cur, steps: [...cur.steps], thoughts: [...cur.thoughts] }]);
     const pts = [];
+    // Give up if nothing arrives for a minute.
+    const stop = new AbortController();
+    let timer;
+    const wait = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), 60000); };
     try {
+      wait();
       const res = await fetch("/api/ask", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, history, profile: a?.profile || {}, people: people.map(({ name, address, needs }) => ({ name, address, needs })), simulatedAlert: alerts?.demo ? { headline: alerts.headline, alerts: alerts.alerts } : null, owner: a?.demo ? "demo" : a?.user?.id || deviceId() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: stop.signal,
+        // The "Karl answers in" control decides the language, not the one stored in the profile.
+        body: JSON.stringify({ question: text, history, profile: { ...(a?.profile || {}), language: lang }, people: people.map(({ name, address, needs }) => ({ name, address, needs })), simulatedAlert: alerts?.demo ? { headline: alerts.headline, alerts: alerts.alerts } : null, owner: a?.demo ? "demo" : a?.user?.id || deviceId(), demo: inDemo() }),
       });
+      if (!res.ok || !res.body) throw new Error("request failed");
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        wait();
         buf += dec.decode(value, { stream: true });
         let i;
         while ((i = buf.indexOf("\n")) >= 0) {
@@ -139,60 +168,51 @@ export function AskKarl({ setPoints, alerts }) {
           else if (ev.t === "step") cur.steps.push({ ...ev, state: "run" });
           else if (ev.t === "step_done") {
             const s = cur.steps.find((x) => x.id === ev.id);
-            if (s) Object.assign(s, { state: ev.ok ? "ok" : "err", ms: ev.ms, summary: ev.summary });
+            if (s) Object.assign(s, { state: ev.ok ? "ok" : "err", summary: ev.summary });
             if (ev.data?.home) pts.push({ ...ev.data.home, name: "Home", type: "home" });
             (ev.data?.places || []).forEach((pl) => pl.geo && pts.push({ ...pl.geo, name: pl.name, type: pl.type }));
-          } else if (ev.t === "error") cur.error = ev.error;
+          } else if (ev.t === "error") cur.error = FAILED;
           cur.answer = cur.buf;
           upd();
         }
       }
+      if (!cur.error && !cur.answer) { cur.error = FAILED; upd(); }
       if (pts.length && setPoints) setPoints(pts);
       if ((voice || talk) && cur.answer && !cur.error) speak(cur.answer, lang);
-    } catch (e) { cur.error = String(e.message || e); upd(); }
-    setBusy(false);
+    } catch (e) {
+      cur.error = stop.signal.aborted || e instanceof TypeError ? NET_ERROR : FAILED;
+      upd();
+    } finally {
+      clearTimeout(timer);
+      setBusy(false);
+    }
   }
 
   const endRef = useRef(null);
   useEffect(() => { if (turns.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [turns]);
-  const Steps = ({ t, live }) => {
-    if (!t.steps.length && !t.thoughts.length) return null;
-    const running = t.steps.filter((s) => s.state === "run").length;
-    return (
-      <details open={live} style={{ fontSize: 13, margin: "0 0 6px" }}>
-        <summary className="muted" style={{ cursor: "pointer" }}>
-          {running ? <span className="spin">⚙️ Checking {running} live source{running === 1 ? "" : "s"}…</span> : <>⚙️ {t.steps.length} live check{t.steps.length === 1 ? "" : "s"} · {(Math.max(0, ...t.steps.map((s) => s.ms || 0)) / 1000).toFixed(1)}s · Claude + Tavily</>}
-        </summary>
-        {t.thoughts.map((th, i) => <div key={"t" + i} className="muted" style={{ fontStyle: "italic", margin: "4px 0" }}>💭 {th}</div>)}
-        {t.steps.map((s) => (
-          <div key={s.id} style={{ padding: "3px 0" }}>
-            {s.state === "run" ? "⏳" : s.state === "ok" ? "✅" : "⚠️"} {ICON[s.tool] || "🔧"} <b>{s.label}</b>
-            {s.ms != null && <span className="src"> · {(s.ms / 1000).toFixed(1)}s</span>}
-            {s.summary && <span className="src"> → {s.summary}</span>}
-          </div>
-        ))}
-      </details>
-    );
-  };
-  const bubble = { padding: "10px 14px", borderRadius: 18, maxWidth: "88%", lineHeight: 1.45 };
+  const suggestions = (alerts?.demo ? SUGGEST_ALERT : SUGGEST).filter((x) => !turns.some((t) => t.q === x)).slice(0, 3);
+  const lastTurn = turns[turns.length - 1];
+
   return (
-    <div>
-      <div className="card" id="ask-karl" style={{ borderColor: "var(--accent)" }}>
-        <style>{`@keyframes kkdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}.kkdots i{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin:0 2px;animation:kkdot 1s infinite}.kkdots i:nth-child(2){animation-delay:.15s}.kkdots i:nth-child(3){animation-delay:.3s}.kkcur::after{content:"▍";animation:p 1s infinite;margin-left:2px}`}</style>
-        <h3>🧠 Ask Karl <span className="muted" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· your sidekick checks live sources and answers for your family</span></h3>
-        <ProfileChip />
+    <div className="act">
+      <div className="card stack" id="ask-karl">
+        <div>
+          <h3>Ask Karl</h3>
+          <ProfileChip />
+        </div>
+        <p className="sr" role="status">{busy ? "Karl is checking." : lastTurn?.answer && !lastTurn.error ? "Karl's answer is ready." : ""}</p>
         {turns.length > 0 && (
-          <div style={{ maxHeight: 520, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, margin: "6px 0 12px", padding: "4px 2px" }}>
+          <div className="ask-log" role="region" aria-label="Conversation with Karl" tabIndex={0}>
             {turns.map((t, k) => {
               const live = busy && k === turns.length - 1;
               return (
-                <div key={k} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ ...bubble, alignSelf: "flex-end", background: "var(--accent)", color: "#fff", borderBottomRightRadius: 6 }}>{t.q}</div>
-                  <div style={{ ...bubble, alignSelf: "flex-start", background: "var(--fog, rgba(127,127,127,.12))", border: "1px solid var(--line)", borderBottomLeftRadius: 6, width: "88%" }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Karl {t.answer && !t.error && !live && <ReadAloud parts={[t.answer]} lang={lang} style={{ float: "right", fontSize: 12, padding: "2px 10px" }} />}</div>
-                    <Steps t={t} live={live} />
-                    {t.error && <p>⚠️ {t.error}</p>}
-                    {t.answer ? <div className={live ? "kkcur" : ""}><Md text={t.answer} /></div> : !t.error && <span className="kkdots muted" aria-label="Karl is typing"><i /><i /><i /></span>}
+                <div key={k} className="ask-turn">
+                  <p className="ask-q"><span className="sr">You asked: </span>{t.q}</p>
+                  <div className="ask-a">
+                    <Checks t={t} live={live} />
+                    {t.error && <ErrorNote onRetry={k === turns.length - 1 && !busy ? () => ask(t.q) : undefined}>{t.error}</ErrorNote>}
+                    {t.answer ? <div lang={langCode(t.lang)}><Md text={t.answer} /></div> : !t.error && <Loading label="Karl is writing" lines={2} />}
+                    {t.answer && !t.error && !live && <ReadAloud parts={[t.answer]} lang={t.lang} />}
                   </div>
                 </div>
               );
@@ -200,17 +220,27 @@ export function AskKarl({ setPoints, alerts }) {
             <div ref={endRef} />
           </div>
         )}
-        <div className="row">
-          {canListen && <button id="ask-mic" className="tab" onClick={listen} title="Talk to Karl" aria-label="Talk to Karl" style={listening ? { background: "var(--bad)", color: "#fff", borderColor: "var(--bad)", animation: "p 1.2s infinite" } : {}}>{listening ? "● Listening…" : "🎙️"}</button>}
-          <input placeholder={listening ? "Listening… ask Karl out loud" : turns.length ? "Reply to Karl…" : "Ask anything, or tap 🎙️ and just talk"} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
-          <button className="tab" onClick={toggleTalk} title={talk ? "Karl reads answers aloud" : "Karl stays quiet"} aria-label="Toggle spoken answers">{talk ? "🔊" : "🔈"}</button>
-          <button className="go" disabled={busy || !q.trim()} onClick={() => ask()}>{busy ? "…" : "Send"}</button>
-        </div>
-        {!busy && (
-          <div className="row" style={{ marginTop: 10 }}>
-            {(alerts?.demo ? SUGGEST_ALERT : SUGGEST).filter((x) => !turns.some((t) => t.q === x)).slice(0, turns.length ? 3 : 6).map((x) => <button key={x} className="tab" style={{ fontWeight: 400, fontSize: 13 }} onClick={() => ask(x)}>{x}</button>)}
+        <form onSubmit={(e) => { e.preventDefault(); ask(); }}>
+          <label className="field-l" htmlFor="ask-q">Your question</label>
+          <div className="ask-row">
+            <div className="ask-box">
+              <input id="ask-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder={listening ? "Listening…" : ""} autoComplete="off" />
+              {canListen && (
+                <button type="button" id="ask-mic" className="btn quiet icon-only ask-mic" onClick={listen} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Talk to Karl"}>
+                  <Icon name={listening ? "stop" : "mic"} />
+                </button>
+              )}
+            </div>
+            <button type="submit" className="go" disabled={busy || !q.trim()}>Send</button>
+          </div>
+        </form>
+        {canTalk && <label className="check"><input type="checkbox" checked={talk} onChange={toggleTalk} /><span>Read answers aloud</span></label>}
+        {!busy && suggestions.length > 0 && (
+          <div className="cluster">
+            {suggestions.map((x) => <button key={x} type="button" className="btn ask-suggest" onClick={() => ask(x)}>{x}</button>)}
           </div>
         )}
+        <p className="field-h">Sends your question, profile and saved people (names, addresses, needs) to Karl and to AI and web search services. Karl saves questions and may mention them to neighbors, so leave out private details.</p>
       </div>
     </div>
   );

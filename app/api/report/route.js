@@ -1,4 +1,4 @@
-import { cachedRoute, getFromBody } from "@/lib/cache";
+import { cachedRoute, fail } from "@/lib/cache";
 import { tavilyResearch } from "@/lib/tavily";
 
 export const maxDuration = 90;
@@ -19,20 +19,19 @@ const SCHEMA = {
 
 // Tavily Research with a structured output_schema: sourced neighborhood risk report rendered as cards.
 async function rawPOST(req) {
-  const { area } = await req.json();
-  if (!area) return Response.json({ error: "Tell Karl a San Francisco neighborhood." }, { status: 400 });
+  const { area, lang } = await req.json();
+  const language = ["Español", "中文", "Tagalog", "Tiếng Việt", "Русский"].includes(lang) ? lang : "English";
+  if (!area) return Response.json({ error: "Type a San Francisco neighborhood, then try again." }, { status: 400 });
   try {
     const r = await tavilyResearch(
-      `Disaster risk report for the ${area} neighborhood of San Francisco: flood, earthquake, liquefaction, tsunami, fire, heat and power-outage risk, with documented past events and what residents should do.`,
+      `Disaster risk report for the ${area} neighborhood of San Francisco: flood, earthquake, liquefaction, tsunami, fire, heat and power-outage risk, with documented past events and what residents should do. Write every text field in ${language}; keep the risk level as low, moderate or high.`,
       { output_schema: SCHEMA, citation_format: "numbered", maxWait: 80000 }
     );
-    if (r.status !== "completed") return Response.json({ error: `Research ${r.status || "failed"}. Try again in a minute.` }, { status: 504 });
+    if (r.status !== "completed") return Response.json({ error: "The report is taking longer than usual. Please try again in a minute." }, { status: 504 });
     const c = typeof r.content === "string" ? JSON.parse(r.content) : r.content;
-    return Response.json({ ...c, sources: (r.sources || []).slice(0, 8), tavily: [{ api: "research", what: "multi-source research with structured output_schema", n: (r.sources || []).length }] });
+    return Response.json({ ...c, sources: (r.sources || []).slice(0, 8), tavily: [{ api: "research", what: "research across several sources", n: (r.sources || []).length }] });
   } catch (e) {
-    console.error(e);
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    return fail(e);
   }
 }
-export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 86400, cdnMaxAge: 0 });
-export const GET = getFromBody(POST);
+export const POST = cachedRoute(rawPOST, { ttl: 86400 });

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/ui";
 
 const get = () => (typeof document !== "undefined" && document.documentElement.dataset.theme) || "light";
 
@@ -24,8 +25,9 @@ export default function ThemeToggle() {
     window.dispatchEvent(new Event("kk-theme"));
   }
   return (
-    <button type="button" className="tab theme-toggle" onClick={flip} aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
-      <span aria-hidden="true">{t === "dark" ? "☀️" : "🌙"}</span>
+    <button type="button" className="rowlink" onClick={flip}>
+      <Icon name={t === "dark" ? "sun" : "moon"} size={24} />
+      <span><b>{next === "dark" ? "Dark mode" : "Light mode"}</b><small>Switch to {next} colours</small></span>
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { cachedRoute, getFromBody } from "@/lib/cache";
+import { cachedRoute, fail } from "@/lib/cache";
 import { tavilyResearch, searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
@@ -16,14 +16,12 @@ async function rawPOST(req) {
     const sys = `You are Karl's aftermath navigator for San Francisco residents. From the sources only, list the help this person likely qualifies for, with concrete next steps. Never invent phone numbers or URLs. ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,
-      `SITUATION: ${situation}\n\nSOURCES:\n${sourcesBlock(search, extracted)}\n\nReturn JSON: {"summary":"","programs":[{"name":"","whoQualifies":"","howToApply":"","source":"url"}],"firstThreeSteps":["",""]}`
+      `SITUATION: ${situation}\n\nSOURCES:\n${sourcesBlock(search, extracted)}\n\nReturn JSON: {"summary":"at most 2 short sentences, the first action first","programs":[{"name":"","whoQualifies":"","howToApply":"","source":"url"}],"firstThreeSteps":["",""]}`
     );
     return Response.json(out);
   } catch (e) {
-    console.error(e);
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    return fail(e);
   }
 }
 
-export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 3600, cdnMaxAge: 0 });
-export const GET = getFromBody(POST);
+export const POST = cachedRoute(rawPOST, { ttl: 3600 });

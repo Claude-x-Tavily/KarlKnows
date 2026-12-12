@@ -5,10 +5,10 @@ export const dynamic = "force-dynamic";
 export async function POST(req) {
   if (!hasCommunityDb()) return Response.json({ posted: 0, note: "no database" });
   const { community_id, posts = [] } = await req.json().catch(() => ({}));
-  if (!okGroup(community_id)) return Response.json({ error: "bad community" }, { status: 400 });
+  if (!okGroup(community_id)) return Response.json({ error: "That group couldn't be found." }, { status: 400 });
   try {
     const [c] = await sbGet(`communities?id=eq.${community_id}&select=id`);
-    if (!c) return Response.json({ error: "unknown community" }, { status: 404 });
+    if (!c) return Response.json({ error: "That group couldn't be found." }, { status: 404 });
     let posted = 0;
     for (const p of posts.slice(0, 4)) {
       if (!p?.key || !p?.body || String(p.key).startsWith("demo-")) continue;
@@ -25,6 +25,7 @@ export async function POST(req) {
     }
     return Response.json({ posted });
   } catch (e) {
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    console.error("community alerts:", e);
+    return Response.json({ error: "Couldn't post the alert to this group. Please try again." }, { status: 500 });
   }
 }

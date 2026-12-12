@@ -1,5 +1,6 @@
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
+import { fail, NO_STORE } from "@/lib/cache";
 import { hasCommunityDb, sbInsert, okGroup } from "@/lib/communityDb";
 
 // Karl inside a group chat.
@@ -9,13 +10,15 @@ import { hasCommunityDb, sbInsert, okGroup } from "@/lib/communityDb";
 export const maxDuration = 60;
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));
+  // Chat messages are personal: never stored by browsers or CDNs.
+  const json = (body) => Response.json(body, { headers: NO_STORE });
   try {
-    if (b.mode === "ask") return Response.json(await ask(b));
-    if (b.mode === "digest") return Response.json(await digest(b));
-    if (b.mode === "match") return Response.json(await match(b));
-    return Response.json({ error: "unknown mode" }, { status: 400 });
+    if (b.mode === "ask") return json(await ask(b));
+    if (b.mode === "digest") return json(await digest(b));
+    if (b.mode === "match") return json(await match(b));
+    return fail(null, "Karl can't do that yet.", 400);
   } catch (e) {
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    return fail(e, "Karl couldn't look that up just now. Please try again in a moment.");
   }
 }
 
@@ -42,7 +45,10 @@ async function ask({ question, neighborhood, group, recent, lang, group_id }) {
 
 async function digest({ group, neighborhood, messages = [], lang }) {
   const lines = messages.slice(-60).map((m) => `${m.author_name} [${m.kind}${m.meta?.status ? "/" + m.meta.status : ""}]: ${m.body}`).join("\n");
-  if (!hasClaude()) return { summary: `${messages.length} messages. Open requests: ${messages.filter((m) => m.kind === "request" && m.meta?.status !== "matched").length}.`, urgent: [], matches: [] };
+  if (!hasClaude()) {
+    const open = messages.filter((m) => m.kind === "request" && m.meta?.status !== "matched").length;
+    return { summary: `${messages.length} ${messages.length === 1 ? "message" : "messages"}. ${open} open ${open === 1 ? "request" : "requests"}.`, urgent: [], matches: [] };
+  }
   return askClaudeJSON(
     `You are Karl, summarizing a San Francisco neighborhood group chat (${neighborhood || ""}, "${group || ""}") for someone catching up. Be concrete and brief. ${langLine(lang)}`,
     `CHAT:\n${lines}\n\nReturn JSON {"summary":"2 sentences on what's going on","urgent":["max 3 people or situations that need help now"],"matches":[{"request":"who needs what","offer":"who can help","why":"short"}],"nextStep":"one thing the reader could do"}`,
