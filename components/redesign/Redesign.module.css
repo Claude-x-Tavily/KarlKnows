@@ -1,0 +1,108 @@
+/* Redesign: one job per page, one color per job. Fixed colors, so it looks the same in light and dark mode. */
+.shell{--ground:#dbe5ea;--ink:#14213d;--soft:#33415f;--rule:#9fb2bc;--btn:#14213d;--btn-ink:#fff;--nav:#fff;--nav-ink:#465069;--on:#14213d;--on-ink:#fff;--hot:#a8301a;
+  position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow-x:clip;background:var(--ground);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif}
+.shell[data-tone=sky]{--ground:#a9c3cf}
+.shell[data-tone=act]{--ground:#b8361e;--btn:#fff;--btn-ink:#8f2a17;--nav:#8f2a17;--rule:#d9806d}
+.shell[data-tone=calm]{--ground:#1d4f63;--btn:#fff;--btn-ink:#1d4f63;--nav:#143a4a;--rule:#5d8395}
+.shell[data-tone=night]{--ground:#14213d;--btn:#ffc857;--btn-ink:#14213d;--nav:#0c1529;--rule:#4b5a7c}
+.shell[data-tone=act],.shell[data-tone=calm],.shell[data-tone=night]{--ink:#fff;--soft:#fff;--nav-ink:#fff;--on:#fff;--on-ink:var(--ground)}
+.shell[data-tone=night]{--soft:#c9d4e6}
+.shell :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.shell h1:focus{outline:none}
+.shell h1,.shell h2,.shell p,.shell ul,.shell ol,.shell li{margin:0;padding:0}
+.shell ul,.shell ol{list-style:none}
+.shell a{color:inherit}
+
+.header{position:relative;z-index:2;display:none;align-items:center;justify-content:space-between;gap:24px;padding:16px 24px}
+.shell[data-tone=sky] .header{display:flex}
+.brand{display:flex;align-items:center;gap:12px;min-height:44px;text-decoration:none;font:900 24px/1 Overpass,system-ui,sans-serif}
+.topNav{display:none}
+.bottomNav{position:sticky;bottom:0;z-index:3;display:flex;gap:6px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));background:var(--nav)}
+.bottomNav a{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:14px;color:var(--nav-ink);font-size:14px;font-weight:700;line-height:1;text-decoration:none}
+.topNav a{min-height:48px;display:flex;align-items:center;padding:0 22px;border-radius:14px;font-weight:700;text-decoration:none}
+.topNav svg{display:none}
+.topNav a[aria-current],.bottomNav a[aria-current]{background:var(--on);color:var(--on-ink)}
+
+.big,.verdict,.long{font-family:Overpass,system-ui,sans-serif;font-weight:900;line-height:.98;letter-spacing:-.025em;overflow-wrap:break-word;text-wrap:balance}
+.big{font-size:clamp(50px,8vw,108px)}
+.verdict{font-size:clamp(64px,10.5vw,146px);color:var(--hot)}
+.waiting{color:var(--ink)}
+.long{font-size:clamp(34px,4.4vw,60px);line-height:1.05;letter-spacing:-.015em}
+.lead{font-size:clamp(19px,1.7vw,22px);overflow-wrap:anywhere}
+.text{max-width:34em;font-size:clamp(20px,1.9vw,24px);line-height:1.4}
+.note{font-size:16px;color:var(--soft)}
+.btn{min-height:60px;display:inline-flex;align-items:center;justify-content:center;padding:10px 32px;border:0;border-radius:16px;background:var(--btn);font:700 20px/1.2 "Atkinson Hyperlegible",system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+.shell .btn{color:var(--btn-ink)}
+.btn:hover{opacity:.9}.btn:active{opacity:.8}
+.quiet{min-height:44px;display:inline-flex;align-items:center;padding:0;border:0;background:none;color:inherit;font:700 18px/1.2 "Atkinson Hyperlegible",system-ui,sans-serif;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.quiet:hover{text-decoration-thickness:3px}
+.actions{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%}
+.actions .quiet{align-self:center}
+
+/* Is it true? */
+.ask{flex:1;display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.askForm{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;gap:14px;padding:4px 24px 24px;background:#f2f6f8}
+.picture{height:clamp(170px,34vh,300px);margin-top:-32px}
+.bridge{display:block;width:100%;height:100%;overflow:visible}
+.claim{flex:none;width:100%;min-width:0;padding:14px 16px;border:2px solid #14213d;border-radius:16px;background:#fff;color:#14213d;font:20px/1.35 "Atkinson Hyperlegible",system-ui,sans-serif;resize:none}
+.claim::placeholder{color:#5a6275;opacity:1}
+.err{font-weight:700;color:#8f2a17}
+
+/* Two-part pages */
+.split{flex:1;display:flex;flex-direction:column;gap:28px;padding:28px 24px}
+.wide{display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+.sideTitle{font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:21px;letter-spacing:0}
+.sources{margin:10px 0 12px!important}
+.sources li{min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--rule)}
+.sources a{display:flex;align-items:center;min-height:44px;font-size:19px;font-weight:700;text-underline-offset:4px;overflow-wrap:anywhere}
+
+/* What to do */
+.todo{flex:1;display:flex;flex-direction:column;padding:20px 24px}
+.todo .split{padding:12px 0}
+.todo .wide{flex:1;align-items:stretch}
+.step{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:16px}
+.count{font-size:20px;font-weight:700}
+.bar{display:flex;flex-direction:column;gap:4px}
+.steps{display:none}
+.practice{align-self:center;font-weight:400}
+
+/* My people */
+.people li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:88px;border-top:1px solid var(--rule)}
+.person{flex:1;min-width:0;min-height:64px;display:flex;flex-direction:column;justify-content:center;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.person b{font-size:clamp(23px,2.3vw,29px);line-height:1.2;overflow-wrap:anywhere}
+.person:hover b{text-decoration:underline;text-underline-offset:4px}
+.person span{font-size:17px;color:var(--soft);overflow-wrap:anywhere}
+.safe{flex:none;width:128px;min-height:50px;border:2px solid #fff;border-radius:14px;background:transparent;color:#fff;font:700 18px/1 "Atkinson Hyperlegible",system-ui,sans-serif;cursor:pointer}
+.safe[aria-pressed=true]{background:#fff;color:#14213d}
+.form{display:flex;flex-direction:column;gap:14px}
+.form label{display:flex;flex-direction:column;gap:6px;font-weight:700}
+.form input{flex:none;width:100%;min-width:0;min-height:52px;padding:10px 14px;border:2px solid #fff;border-radius:14px;background:#fff;color:#14213d;font:18px/1.3 "Atkinson Hyperlegible",system-ui,sans-serif}
+.form input::placeholder{color:#5a6275;opacity:1}
+
+@media(min-width:860px){
+  .header,.shell[data-tone=sky] .header{display:flex;padding:20px 5%}
+  .topNav{display:flex;gap:6px}
+  .bottomNav{display:none}
+  .ask{flex-direction:row;justify-content:normal}
+  .askForm{flex:1 1 0;justify-content:center;align-items:flex-start;gap:18px;padding:8px 2% 110px 5%;background:none}
+  .claim{max-width:560px;padding:16px 20px;font-size:22px}
+  .askForm .btn{min-width:200px}
+  .picture{position:relative;flex:1 1 0;height:auto;margin:0}
+  .bridge{position:absolute;inset:0}
+  .split{flex-direction:row;align-items:center;gap:72px;padding:16px 5% 56px}
+  .wide,.todo .wide{flex:1.5 1 0}
+  .side{flex:1 1 0}
+  .actions{flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px 28px}
+  .actions .quiet{align-self:auto}
+  .todo{padding:8px 5% 28px}
+  .todo .split{padding:0}
+  .step{flex:none;min-height:330px;justify-content:flex-end}
+  .bar{flex-direction:row;align-items:center;justify-content:space-between;gap:32px}
+  .bar .quiet{flex:none}
+  .steps{display:flex;flex-direction:column;gap:8px}
+  .steps button{width:100%;min-height:64px;display:flex;align-items:center;gap:18px;padding:10px 20px;border:0;border-radius:16px;background:none;color:inherit;font:700 20px/1.25 "Atkinson Hyperlegible",system-ui,sans-serif;text-align:left;cursor:pointer}
+  .steps button:hover{text-decoration:underline;text-underline-offset:4px}
+  .steps button[aria-current]{background:#fff;color:var(--ground)}
+  .steps span{font:900 26px/1 Overpass,system-ui,sans-serif}
+  .practice{align-self:flex-start}
+}
