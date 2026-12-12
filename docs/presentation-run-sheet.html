@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karl Knows run sheet</title>
+<meta name="claude:search" content="A run sheet for a three-minute Karl Knows demo. It has a practice timer that highlights the current section, the words to say, what to click on the laptop, a checklist for before going on, and answers to likely questions. Orange and navy presenter notes, like a speaker cue card or teleprompter.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Overpass:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1220);--ink:light-dark(#14213d,#eeebe6);--soft:light-dark(#505a70,#adb6c7);--line:light-dark(#cfd5df,#34425f);--hot:#b8401b;--now:light-dark(#ffe6dc,#3b211c);--say:light-dark(#e0f0ee,#12302f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+header,main,.foot{padding:clamp(24px,4vw,48px) max(16px,calc((100vw - 1120px)/2))}
+header{background:var(--hot);color:#fff}
+h1,h2,h3,.clock{font-family:Overpass,system-ui,sans-serif;font-weight:800;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:28px;margin-bottom:12px}h3{font-size:22px}
+header p{max-width:62ch;margin:10px 0 0}
+.timer{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:24px}
+.clock{font-size:clamp(64px,13vw,120px);font-variant-numeric:tabular-nums}
+button{min-height:48px;padding:10px 22px;border:2px solid #fff;border-radius:999px;background:#fff;color:#8f2f12;font:700 17px/1 "Atkinson Hyperlegible",system-ui,sans-serif;cursor:pointer}
+#reset{background:transparent;color:#fff}
+button:focus-visible{outline:3px solid #14213d;outline-offset:3px}
+.bar{display:flex;gap:3px;margin-top:16px}
+.bar i{display:block;height:14px;background:rgba(255,255,255,.35)}.bar i.done{background:#fff}.bar i.on{background:#14213d}
+#cue{font-weight:700;min-height:1.5em}
+ol{list-style:none;margin:0;padding:0}
+.step{display:grid;grid-template-columns:130px minmax(0,3fr) minmax(0,2fr);gap:12px 28px;padding:24px 16px;border-top:1px solid var(--line)}
+.step.on{background:var(--now)}
+.time{font-weight:700;font-variant-numeric:tabular-nums}
+.say{background:var(--say);padding:14px 16px;border-radius:10px;margin:10px 0 0;font-size:19px}
+.do b{display:block}.do ul,.foot ul{margin:6px 0 0;padding-left:20px}li{margin:5px 0}
+.foot{background:#14213d;color:#f2efe9;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+dl{margin:0}dt{font-weight:700;margin-top:12px}dt:first-child{margin-top:0}dd{margin:2px 0 0}
+@media(max-width:760px){.step{grid-template-columns:minmax(0,1fr);padding:20px 10px}.foot{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header>
+<h1>Karl Knows: 3-minute run sheet</h1>
+<p>One person talks and one runs the laptop. The other two stand with them and help answer questions. Aim to finish at 2:45.</p>
+<div class="timer"><div class="clock" id="clock" role="timer">0:00</div><button id="go" type="button">Start practice</button><button id="reset" type="button">Reset</button></div>
+<div class="bar" id="bar" aria-hidden="true"></div>
+<p id="cue">Start with: The problem</p>
+</header>
+<main><h2>What to say and what to click</h2><ol id="steps"></ol></main>
+<section class="foot">
+<div><h2>Before you go on</h2><ul>
+<li>Run the exact rumor check within 10 minutes of presenting. The saved answer loads fast; a fresh one took about 18 seconds.</li>
+<li>Have the site open and already in demo mode.</li>
+<li>Turn off laptop notifications and plug in.</li>
+<li>Don't run the address plan live. It can take over 30 seconds.</li>
+<li>Record one full run on a phone as a backup.</li>
+<li>Practice twice with the timer.</li></ul></div>
+<div><h2>Questions to expect</h2><dl>
+<dt>How is this different from Watch Duty or AlertSF?</dt><dd>They send alerts. Karl checks a specific claim and gives you next steps.</dd>
+<dt>What if Claude is wrong?</dt><dd>Karl shows its sources, says "unverified" when it can't find evidence, and is told never to call a place safe.</dd>
+<dt>What's real and what's simulated?</dt><dd>The rumor check and forecast are live. The flood warning is simulated and marked DEMO.</dd>
+<dt>What do Claude and Tavily each do?</dt><dd>Tavily finds live news and official city pages. Claude compares the sources and dates, then decides.</dd></dl></div>
+</section>
+<script>{
+const S=[
+[0,25,"The problem",["Last month, Pink Onion on 14th Street had two feet of water inside.","When it floods, people see old posts, rumors and a pile of different websites. They need to know two things: is this true right now, and what do I do?"],["Show the home screen. Don't click yet."]],
+[25,40,"What Karl is",["Karl Knows is San Francisco's disaster sidekick. Karl tells you whether a claim is still true, then what to do."],["Go to Prepare, then Rumor check."]],
+[40,90,"Rumor check",["Someone posts that 17th and Folsom is flooded right now. Is it?","Tavily is searching live news and official city pages. Claude is comparing the sources and dates.","It did flood, on November 18. Karl caught that this is old news, and here are the sources."],["Enter: 17th and Folsom is flooded right now","Point to the word \"outdated\" and the November 18 date.","Scroll to the sources."]],
+[90,140,"The warning",["Now let's say it's really happening. This next part is a simulation.","Karl says what to do first, and helps me check on Mom."],["Tap Simulate flood warning.","Show what to do, then open My people and check on Mom."]],
+[140,165,"Why it matters here",["This is built for San Francisco: our streets, our city sources, our languages."],["Go Home and tap the forecast card.","Show the spots to watch."]],
+[165,180,"Close",["Other apps tell you there's an emergency. Karl tells you what's still true, and what to do next. Karl knows."],["Leave the home screen up for questions."]]];
+const $=i=>document.getElementById(i),f=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+$("steps").innerHTML=S.map(([a,b,t,w,d])=>`<li class="step"><div class="time">${f(a)} to ${f(b)}</div><div><h3>${t}</h3>${w.map(x=>`<p class="say">"${x}"</p>`).join("")}</div><div class="do"><b>On the laptop</b><ul>${d.map(x=>`<li>${x}</li>`).join("")}</ul></div></li>`).join("");
+$("bar").innerHTML=S.map(([a,b])=>`<i style="flex:${b-a}"></i>`).join("");
+const rows=[...document.querySelectorAll(".step")],bars=[...$("bar").children];
+let base=0,from=0,id=0;
+const secs=()=>Math.floor((base+(id?Date.now()-from:0))/1000);
+const draw=()=>{const s=secs(),live=id||base,n=S.findIndex(x=>s<x[1]);$("clock").textContent=f(s);
+rows.forEach((r,i)=>r.classList.toggle("on",!!live&&i===n));
+bars.forEach((r,i)=>{r.className=!live?"":n<0||i<n?"done":i===n?"on":""});
+$("cue").textContent=!live?"Start with: The problem":n<0?"Time's up. Stop here.":`Now: ${S[n][2]}. ${S[n][1]-s} seconds left in this part.`};
+$("go").onclick=()=>{if(id){base+=Date.now()-from;clearInterval(id);id=0}else{from=Date.now();id=setInterval(draw,200)}$("go").textContent=id?"Pause":"Resume";draw()};
+$("reset").onclick=()=>{clearInterval(id);id=0;base=0;$("go").textContent="Start practice";draw()};
+draw();
+}</script></body></html>
