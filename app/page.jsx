@@ -6,6 +6,7 @@ import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
+import AddressInput from "@/components/AddressInput";
 import { AccountProvider, AccountButton, useAccount } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
 
@@ -89,20 +90,21 @@ function Prepare({ lang, setPoints }) {
   useEffect(() => { if (home && !addr) setAddr(home); }, [home]); // eslint-disable-line
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(null);
-  async function go() {
+  async function go(override) {
+    const where = (typeof override === "string" && override) || addr || "Mission District";
     setBusy(true); setPlan(null);
-    const p = await api("/api/briefing", { address: addr || "Mission District", lang });
+    const p = await api("/api/briefing", { address: where, lang });
     setPlan(p); setBusy(false);
-    if (!p.error) saveOffline(p, addr || "Mission District");
+    if (!p.error) saveOffline(p, where);
     const pts = [];
-    if (p.home) pts.push({ ...p.home, name: addr || "You", type: "home" });
+    if (p.home) pts.push({ ...p.home, name: where, type: "home" });
     (p.places || []).forEach((pl) => pl.geo && pts.push({ ...pl.geo, name: pl.name, type: pl.type, note: pl.address }));
     setPoints(pts);
   }
   return (
     <div>
       <div className="row" style={{ marginBottom: 12 }}>
-        <input placeholder="Your SF address or neighborhood (e.g. 2400 Mission St, Marina, Sunset)" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
+        <AddressInput value={addr} onChange={setAddr} onPick={go} onEnter={go} placeholder="Your SF address or neighborhood (start typing, or use your location)" />
         <button className="go" disabled={busy} onClick={go}>{busy ? "Karl is researching…" : "Build my plan"}</button>
       </div>
       {busy && <Steps steps={["Tavily search: hazard maps for your area", "Tavily search: shelters and cooling centers nearby", "Tavily extract: reading SF72, DEM and USGS pages", "Claude: writing your plan with citations", "Mapping places near you"]} />}
