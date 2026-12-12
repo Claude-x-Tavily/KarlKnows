@@ -92,7 +92,7 @@ const LOCAL_HELP = [
 export function TapForHelp({ alerts, onGoPeople }) {
   const [open, setOpen] = useState(false);
   const [people] = usePeople();
-  const st = alerts?.status || "all-clear";
+  const st = alerts?.status || (alerts?.error ? "unavailable" : "all-clear");
   const tier = st === "emergency" || st === "warning" ? "high" : st === "advisory" ? "mid" : "low";
   const label = { high: "🆘 TAP FOR HELP", mid: "💛 Check on your people", low: "🛟 Stay ready" }[tier];
   const top = (alerts?.alerts || [])[0];

@@ -6,14 +6,18 @@ import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
 export const maxDuration = 60;
 
+// null means NWS couldn't be checked, which is not the same as an empty list.
 async function nwsAlerts() {
   try {
     const res = await fetch("https://api.weather.gov/alerts/active?point=37.7749,-122.4194", {
       headers: { "User-Agent": "KarlKnows-hackathon-demo/0.1", Accept: "application/geo+json" },
       cache: "no-store",
+      signal: AbortSignal.timeout(8000),
     });
+    if (!res.ok) throw new Error("NWS " + res.status);
     const j = await res.json();
-    return (j.features || []).map((f) => ({
+    if (!Array.isArray(j.features)) throw new Error("NWS response had no alert list");
+    return j.features.map((f) => ({
       headline: f.properties.headline,
       severity: f.properties.severity,
       event: f.properties.event,
@@ -21,8 +25,25 @@ async function nwsAlerts() {
       url: "https://www.weather.gov/mtr/",
     }));
   } catch (e) {
-    return [];
+    console.error("nws unavailable:", e.message);
+    return null;
   }
+}
+
+// Enforced here, not only in the prompt: without NWS there is no "all-clear".
+// `degraded` keeps lib/cache.js from serving this response again.
+function withoutNws(out) {
+  const urgent = out.status === "warning" || out.status === "emergency";
+  const known = urgent || out.status === "advisory";
+  const note = "Couldn't check National Weather Service alerts; see weather.gov.";
+  return {
+    nwsUnavailable: true,
+    degraded: true,
+    ...out,
+    status: known ? out.status : "advisory",
+    headline: known && out.headline ? `${note} ${out.headline}` : note,
+    forYou: urgent ? out.forYou : undefined, // could otherwise say nothing affects the reader
+  };
 }
 
 async function rawGET(req) {
@@ -43,15 +64,16 @@ async function rawGET(req) {
     const images = (news.images || []).filter((i) => i?.url).slice(0, 4).map((i) => ({ url: i.url, description: i.description || "" }));
     const tavily = [{ api: "search", what: "news, last 24h, with images", n: (news.results || []).length }];
     const items = (news.results || []).map((r) => ({ title: r.title, url: r.url, content: r.content, date: r.published_date }));
-    if (!hasClaude()) return Response.json({ fallback: true, nws, items, images, tavily, digest: news.answer || "" });
+    const check = (out) => (nws ? out : withoutNws(out));
+    if (!hasClaude()) return Response.json(check({ fallback: true, nws, items, images, tavily, digest: news.answer || "" }));
 
     const sys = `You are Karl, a San Francisco emergency alert desk. Summarize what's happening in SF right now from official NWS alerts and the last 24h of news. Only include items actually about San Francisco or the Bay Area. Be calm and precise.${forYou} ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,
-      `NWS ACTIVE ALERTS:\n${JSON.stringify(nws)}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]${forYou ? ',"forYou":""' : ""}}`
+      `NWS ACTIVE ALERTS:\n${nws ? JSON.stringify(nws) : "UNAVAILABLE: api.weather.gov could not be checked. This is NOT an empty list. Do not say there are no NWS alerts, and do not use status all-clear."}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]${forYou ? ',"forYou":""' : ""}}`
     );
     // Live USGS quakes / NOAA king tides can only raise the level.
-    return Response.json({ ...escalate(out, cond), nws, images, tavily });
+    return Response.json({ ...escalate(check(out), cond), nws, images, tavily });
   } catch (e) {
     console.error(e);
     return Response.json({ error: String(e.message || e) }, { status: 500 });
