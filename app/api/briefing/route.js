@@ -13,7 +13,7 @@ async function rawPOST(req) {
     const [hazards, shelters, home] = await Promise.all([
       searchAndExtract(
         `${where} San Francisco earthquake liquefaction tsunami flood heat hazard zone emergency preparedness`,
-        {},
+        { search_depth: "advanced", chunks_per_source: 3 },
         2
       ),
       searchAndExtract(
@@ -67,7 +67,13 @@ Return JSON:
       }))
     );
     await dbInsert("plans", { address: where, lang, plan: { ...plan, places } });
-    return Response.json({ ...plan, places, home });
+    const tavily = [
+      { api: "search", what: "hazard maps for your address, advanced depth" },
+      { api: "extract", what: "top 2 hazard pages" },
+      { api: "search", what: "shelters and cooling centers nearby" },
+      { api: "extract", what: "top 2 shelter pages" },
+    ];
+    return Response.json({ ...plan, places, home, tavily });
   } catch (e) {
     console.error(e);
     return Response.json({ error: String(e.message || e) }, { status: 500 });
