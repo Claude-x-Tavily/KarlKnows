@@ -1,5 +1,7 @@
 import { cachedRoute } from "@/lib/cache";
 import { tavilySearch } from "@/lib/tavily";
+import { getConditions } from "@/lib/conditions";
+import { escalate } from "@/lib/severity";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
 export const maxDuration = 60;
@@ -30,12 +32,13 @@ async function rawGET(req) {
   const needs = sp.get("needs") || "";
   const forYou = area || needs ? ` The reader lives in ${area || "San Francisco"}${needs ? " and their needs are: " + needs : ""}. Add "forYou": one short sentence on what today's situation means for them specifically (or that nothing affects them).` : "";
   try {
-    const [nws, news] = await Promise.all([
+    const [nws, news, cond] = await Promise.all([
       nwsAlerts(),
       tavilySearch(
         "San Francisco emergency OR outage OR closure OR evacuation OR air quality OR fire OR flood today",
         { topic: "news", time_range: "day", max_results: 8, include_images: true, include_image_descriptions: true }
       ),
+      getConditions().catch(() => null),
     ]);
     const images = (news.images || []).filter((i) => i?.url).slice(0, 4).map((i) => ({ url: i.url, description: i.description || "" }));
     const tavily = [{ api: "search", what: "news, last 24h, with images", n: (news.results || []).length }];
@@ -47,7 +50,8 @@ async function rawGET(req) {
       sys,
       `NWS ACTIVE ALERTS:\n${JSON.stringify(nws)}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]${forYou ? ',"forYou":""' : ""}}`
     );
-    return Response.json({ ...out, nws, images, tavily });
+    // Live USGS quakes / NOAA king tides can only raise the level.
+    return Response.json({ ...escalate(out, cond), nws, images, tavily });
   } catch (e) {
     console.error(e);
     return Response.json({ error: String(e.message || e) }, { status: 500 });
