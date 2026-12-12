@@ -50,7 +50,7 @@ Return JSON:
  "summary": "2-3 sentence plain-language overview of this location's main risks",
  "hazards": [{"name":"","level":"high|medium|low","why":"","source":"url"}],
  "checklist": ["short actionable supply/prep items, max 8"],
- "places": [{"name":"","address":"street address in SF if given in sources","type":"shelter|cooling|hospital|info","source":"url"}],
+ "places": [{"name":"","address":"full SF street address","type":"shelter|cooling|hospital|info","source":"url"}] (3-6 places: shelters, resilience hubs, cooling centers, hospitals or fire stations near the location named in the sources; you may add widely known official SF facilities such as hospitals with their real street address),
  "checkOn": ["who to check on and how, max 3"],
  "sources": [{"title":"","url":""}]
 }`;
