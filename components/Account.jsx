@@ -128,7 +128,7 @@ export function AccountProvider({ children }) {
 
 function DemoRibbon() {
   return (
-    <div style={{ position: "sticky", top: 0, zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+    <div style={{ position: "relative", zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
       <span>🧪 DEMO MODE · you're "Alex" (Marina) · simulated, nothing is saved</span>
       <TourButton />
       <button onClick={() => { location.href = location.pathname + "?demo=flood"; }} style={{ background: "#1a1200", color: "#f5c542", border: 0, borderRadius: 999, padding: "4px 12px", fontWeight: 700, cursor: "pointer" }}>🌊 Simulate flood warning</button>
