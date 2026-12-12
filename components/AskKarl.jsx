@@ -4,7 +4,7 @@ import { useAccount, AccountPanel } from "@/components/Account";
 import { usePeople } from "@/components/People";
 
 const ICON = {
-  karl_memory: "🧠",
+  karl_memory: "🧠", quakes_and_tides: "🫨",
   tavily_search: "🔎", tavily_extract: "📄", tavily_research: "🧠", sf_live_alerts: "🚨", flood_outlook: "🌊",
   power_outages: "⚡", home_risk_briefing: "🧭", check_rumor: "🕵️", check_on_person: "💛", aftermath_help: "🤝",
 };
@@ -13,6 +13,7 @@ const SUGGEST = [
   "Is there anything I should worry about at home today?",
   "A storm is coming this weekend. What should I do?",
   "Is my mom okay right now?",
+  "Was that an earthquake just now?",
   "I heard BART is shut down. Is that true?",
   "The power just went out. What now?",
 ];
