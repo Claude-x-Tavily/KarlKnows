@@ -336,7 +336,7 @@ function HomeInner() {
             </div>
           </div>
         )}
-        {entered && view !== "home" && (
+        {entered && (view === "before" || view === "during") && (
           <div className={"view v-" + view}>
             <div className="view-head">
               <h1>{view === "before" ? "Prepare" : "Act"}</h1>
