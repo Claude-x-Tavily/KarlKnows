@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Logo from "@/components/Logo";
 import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
-import { Flood, Power, CheckOn, OfflinePlan, saveOffline } from "@/components/Features";
+import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
@@ -47,7 +48,7 @@ function AlertsBanner({ alerts }) {
   if (!alerts) return <div className="banner"><span className="dot" /> <span className="spin">Karl is checking NWS + live news for San Francisco…</span></div>;
   if (alerts.error) return <div className="banner">Alerts unavailable: {alerts.error}</div>;
   const st = alerts.status || "advisory";
-  return <div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><b>{st.toUpperCase()}</b>&nbsp;{alerts.headline || alerts.digest}</div>;
+  return <div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}</span></div>;
 }
 
 function Alerts({ alerts }) {
@@ -97,7 +98,7 @@ function Prepare({ lang, setPoints }) {
         <input placeholder="Your SF address or neighborhood (e.g. 2400 Mission St, Marina, Sunset)" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
         <button className="go" disabled={busy} onClick={go}>{busy ? "Karl is researching…" : "Build my plan"}</button>
       </div>
-      {busy && <p className="spin">Searching hazard maps, SF72 and DEM pages with Tavily, then reading them…</p>}
+      {busy && <Steps steps={["Tavily search: hazard maps for your area", "Tavily search: shelters and cooling centers nearby", "Tavily extract: reading SF72, DEM and USGS pages", "Claude: writing your plan with citations", "Mapping places near you"]} />}
       {plan?.error && <p>Error: {plan.error}</p>}
       {plan && !plan.error && (
         <div className="grid">
@@ -136,6 +137,7 @@ function Rumor({ lang }) {
         <input placeholder='Heard something? e.g. "BART is shut down after the quake"' value={claim} onChange={(e) => setClaim(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
         <button className="go" disabled={busy || !claim} onClick={go}>{busy ? "Checking…" : "Rumor or real?"}</button>
       </div>
+      {busy && <Steps steps={["Tavily search: official and news sources from the past week", "Tavily extract: reading the top pages", "Claude: checking dates and comparing to official sources", "Verdict"]} />}
       {r?.error && <p>Error: {r.error}</p>}
       {r && !r.error && (
         <div className="card">
@@ -195,6 +197,26 @@ function Cams() {
   );
 }
 
+const TABS = [["prepare", "Prepare"], ["flood", "Flood watch"], ["alerts", "Live alerts"], ["power", "Power"], ["rumor", "Rumor or real"], ["people", "My people"], ["checkon", "Check on mom"], ["aftermath", "Get help"], ["map", "Map & cams"], ["offline", "Offline plan"]];
+
+function TabBar({ tab, setTab }) {
+  const refs = useRef({});
+  const [ind, setInd] = useState({ left: 0, width: 0 });
+  useLayoutEffect(() => {
+    const m = () => { const el = refs.current[tab]; if (el) { setInd({ left: el.offsetLeft, width: el.offsetWidth }); el.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } };
+    m(); window.addEventListener("resize", m); return () => window.removeEventListener("resize", m);
+  }, [tab]);
+  return (
+    <nav className="tabs" role="tablist" aria-label="Karl Knows sections">
+      <span className="tab-ind" style={{ transform: `translateX(${ind.left}px)`, width: ind.width }} />
+      {TABS.map(([k, l]) => (
+        <button key={k} ref={(e) => (refs.current[k] = e)} role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>
+      ))}
+    </nav>
+  );
+}
+
+const HEAD = "Karl knows San Francisco.";
 export default function Home() {
   const [tab, setTab] = useState("prepare");
   const [lang, setLang] = useState("English");
@@ -202,33 +224,44 @@ export default function Home() {
   const [points, setPoints] = useState([]);
   useEffect(() => { api("/api/alerts?lang=" + encodeURIComponent(lang)).then(setAlerts).catch((e) => setAlerts({ error: String(e) })); }, [lang]);
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
-  const TABS = [["prepare", "🧭 Prepare"], ["flood", "🌊 Flood watch"], ["alerts", "🚨 Live alerts"], ["power", "⚡ Power"], ["rumor", "🔎 Rumor vs real"], ["people", "👥 My people"], ["checkon", "💛 Check on mom"], ["aftermath", "🤝 Get help"], ["map", "🗺️ Map & cams"], ["offline", "📴 Offline plan"]];
   return (
-    <div className="wrap">
-      <header>
-        <div className="brand"><div className="logo">K</div><div><h1>Karl Knows</h1><p>Your SF disaster sidekick · Prepared before. Helped after.</p></div></div>
-        <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
+    <>
+      <div className="sky" aria-hidden="true"><i className="fogband b1" /><i className="fogband b2" /><i className="fogband b3" /></div>
+      <header className="topbar">
+        <a className="brand" href="/"><Logo size={36} /><span className="wordmark">Karl Knows</span></a>
+        <label className="lang"><span className="sr">Language</span>
+          <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
+        </label>
       </header>
-      <AlertsBanner alerts={alerts} />
-      <TapForHelp alerts={alerts} onGoPeople={() => setTab("people")} />
-      <div className="tabs">{TABS.map(([k, l]) => <button key={k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div>
-      <div style={{ display: tab === "prepare" ? "block" : "none" }}><Prepare lang={lang} setPoints={setPoints} /></div>
-      {tab === "alerts" && <Alerts alerts={alerts} />}
-      {tab === "rumor" && <Rumor lang={lang} />}
-      {tab === "aftermath" && <Aftermath lang={lang} />}
-      {tab === "flood" && <Flood lang={lang} />}
-      {tab === "power" && <Power lang={lang} />}
-      {tab === "checkon" && <CheckOn lang={lang} setPoints={setPoints} />}
-      {tab === "offline" && <OfflinePlan />}
-      {tab === "people" && <People lang={lang} setPoints={setPoints} />}
-      {(tab === "map" || tab === "prepare" || tab === "checkon" || tab === "people") && (
-        <div className="card" style={{ marginTop: 14 }}>
-          <h3>Map</h3>
-          <SFMap points={[...points, ...(tab === "map" ? camPts : [])]} />
+      <div className="wrap">
+        <section className="hero">
+          <Logo size={132} className="hero-mark" />
+          <h1 className="headline">{HEAD.split(" ").map((w, i) => <span key={i} style={{ animationDelay: `${120 + i * 90}ms` }}>{w} </span>)}</h1>
+          <p className="lede">Your disaster sidekick for the city. Get ready before the next quake, fire or outage, and find real help after. Every answer cites its source.</p>
+        </section>
+        <AlertsBanner alerts={alerts} />
+        <TapForHelp alerts={alerts} onGoPeople={() => setTab("people")} />
+        <TabBar tab={tab} setTab={setTab} />
+        <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} /></div>
+        <div key={tab} className="panel">
+          {tab === "alerts" && <Alerts alerts={alerts} />}
+          {tab === "rumor" && <Rumor lang={lang} />}
+          {tab === "aftermath" && <Aftermath lang={lang} />}
+          {tab === "flood" && <Flood lang={lang} />}
+          {tab === "power" && <Power lang={lang} />}
+          {tab === "checkon" && <CheckOn lang={lang} setPoints={setPoints} />}
+          {tab === "offline" && <OfflinePlan />}
+          {tab === "people" && <People lang={lang} setPoints={setPoints} />}
+          {(tab === "map" || tab === "prepare" || tab === "checkon" || tab === "people") && (
+            <div className="card" style={{ marginTop: 14 }}>
+              <h3>Map</h3>
+              <SFMap points={[...points, ...(tab === "map" ? camPts : [])]} />
+            </div>
+          )}
+          {tab === "map" && <div style={{ marginTop: 14 }}><h3 className="muted">Live Caltrans cameras</h3><Cams /></div>}
         </div>
-      )}
-      {tab === "map" && <div style={{ marginTop: 14 }}><h3 className="muted">Live Caltrans cameras</h3><Cams /></div>}
-      <footer>Every claim is cited. Powered by Claude + Tavily (search · extract · research). Not a replacement for 911 or official alerts — sign up at <a href="https://www.sf72.org/alertsf">AlertSF</a>.</footer>
-    </div>
+        <footer><Logo size={28} animated={false} /><p>Every claim is cited. Built with Claude and Tavily. Not a replacement for 911 or official alerts: sign up for <a href="https://www.sf72.org/alertsf">AlertSF</a>.</p></footer>
+      </div>
+    </>
   );
 }

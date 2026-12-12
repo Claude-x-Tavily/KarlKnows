@@ -18,6 +18,9 @@ export function Flood({ lang }) {
   if (d.error) return <p>Error: {d.error}</p>;
   return (
     <div>
+      {(d.today || []).map((t, i) => (
+        <div key={i} className="banner warning" style={{ marginBottom: 12 }}>📍 <b>Do this today:</b>&nbsp;{t.text} <Src url={t.url} /></div>
+      ))}
       <div className="card" style={{ marginBottom: 14 }}>
         <span className={"pill " + (RISK[d.risk] || "info")}>flood risk: {d.risk || "?"}</span> <b>{d.headline}</b>
         <p>{d.outlook}</p>
@@ -142,6 +145,19 @@ export function OfflinePlan() {
       <h3>Checklist</h3><ul>{(pl.checklist || []).map((c, i) => <li key={i}>{c}</li>)}</ul>
       <h3>Where to go</h3><ul>{(pl.places || []).map((x, i) => <li key={i}><b>{x.name}</b> {x.address}</li>)}</ul>
       <h3>Emergency numbers</h3><ul><li>911 for life-threatening emergencies</li><li>311 for SF city services</li><li>PG&E outages: 1-800-743-5002</li></ul>
+    </div>
+  );
+}
+
+// Rotating progress messages so the 20-30s Tavily + Claude pipeline feels alive.
+export function Steps({ steps }) {
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = setInterval(() => setI((x) => Math.min(x + 1, steps.length - 1)), 4500); return () => clearInterval(t); }, [steps.length]);
+  return (
+    <div className="card" style={{ margin: "10px 0" }}>
+      {steps.map((s, k) => (
+        <div key={k} style={{ opacity: k <= i ? 1 : 0.35, margin: "4px 0" }}>{k < i ? "✓" : k === i ? "⏳" : "○"} {s}</div>
+      ))}
     </div>
   );
 }

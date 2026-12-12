@@ -23,8 +23,8 @@ export default function SFMap({ points = [] }) {
       if (dead || !el.current) return;
       if (!map.current) {
         map.current = L.map(el.current).setView([37.7649, -122.4394], 12);
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-          attribution: "© OpenStreetMap © CARTO",
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+          attribution: "Tiles © Esri", maxZoom: 16,
         }).addTo(map.current);
         layer.current = L.layerGroup().addTo(map.current);
       }
