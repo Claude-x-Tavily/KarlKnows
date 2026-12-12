@@ -11,7 +11,7 @@ function loadML() {
   return new Promise((res, rej) => { const s = document.createElement("script"); s.src = JS; s.onload = () => res(window.maplibregl); s.onerror = rej; document.body.appendChild(s); });
 }
 
-const SEV = { emergency: "#E5484D", warning: "#F2B43C", advisory: "#6FA8DC", "all-clear": "#3BB273" };
+const SEV = { emergency: "#C2361B", warning: "#A86A12", advisory: "#C2361B", "all-clear": "#2D7A57" };
 
 export default function City3D({ status = "advisory", hotspots = [] }) {
   const el = useRef(null);
@@ -25,7 +25,7 @@ export default function City3D({ status = "advisory", hotspots = [] }) {
       const small = window.innerWidth < 640;
       const m = new ml.Map({
         container: el.current,
-        style: "https://tiles.openfreemap.org/styles/dark",
+        style: "https://tiles.openfreemap.org/styles/positron",
         center: [-122.401, 37.7915], zoom: small ? 13.4 : 14.2, pitch: 62, bearing: -20,
         attributionControl: { compact: true }, interactive: true, dragRotate: true,
         cooperativeGestures: small,
@@ -37,7 +37,7 @@ export default function City3D({ status = "advisory", hotspots = [] }) {
         m.addLayer({
           id: "kk-3d", source: "openmaptiles", "source-layer": "building", type: "fill-extrusion", minzoom: 12,
           paint: {
-            "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0], 0, "#1D3A55", 60, "#2E5A80", 160, "#FFB36B"],
+            "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 0], 0, "#C9D1D0", 40, "#8FA3AA", 120, "#3E5A68", 220, "#0F2430"],
             "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
             "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
             "fill-extrusion-opacity": 0.92,
