@@ -45,12 +45,14 @@ ${sourcesBlock(hazards.search, hazards.extracted)}
 SHELTER / HELP SOURCES:
 ${sourcesBlock(shelters.search, shelters.extracted)}
 
+Include 3-6 places (shelters, resilience hubs, cooling centers, hospitals, fire stations) near the location; you may add widely known official SF facilities with their real street address. Keep every string under 200 characters.
+
 Return JSON:
 {
  "summary": "2-3 sentence plain-language overview of this location's main risks",
  "hazards": [{"name":"","level":"high|medium|low","why":"","source":"url"}],
  "checklist": ["short actionable supply/prep items, max 8"],
- "places": [{"name":"","address":"full SF street address","type":"shelter|cooling|hospital|info","source":"url"}] (3-6 places: shelters, resilience hubs, cooling centers, hospitals or fire stations near the location named in the sources; you may add widely known official SF facilities such as hospitals with their real street address),
+ "places": [{"name":"","address":"full SF street address","type":"shelter|cooling|hospital|info","source":"url"}],
  "checkOn": ["who to check on and how, max 3"],
  "sources": [{"title":"","url":""}]
 }`;
