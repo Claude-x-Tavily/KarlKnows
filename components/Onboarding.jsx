@@ -12,12 +12,12 @@ export default function Onboarding({ onDone }) {
   const [show, setShow] = useState(false);
   const [step, setStep] = useState(0);
   const [f, setF] = useState(a.profile);
+  const [geo, setGeo] = useState("");
   useEffect(() => { try { if (!localStorage.getItem(KEY) && !a.profile.address && !a.profile.neighborhood) setShow(true); } catch {} }, [a.profile.address, a.profile.neighborhood]);
   useEffect(() => setF((x) => ({ ...a.profile, ...x })), [a.profile]);
   if (!show) return null;
   const close = (to) => { try { localStorage.setItem(KEY, "1"); } catch {} setShow(false); onDone && onDone(to); };
   const next = async () => { await a.saveProfile(f); if (step < 2) setStep(step + 1); };
-  const [geo, setGeo] = useState("");
   const locate = () => {
     if (!navigator.geolocation) return setGeo("Location isn't available on this device.");
     setGeo("Finding you…");
