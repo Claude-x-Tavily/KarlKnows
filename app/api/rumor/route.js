@@ -1,4 +1,5 @@
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
+import { dbInsert } from "@/lib/db";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
 export const maxDuration = 60;
@@ -18,6 +19,7 @@ export async function POST(req) {
       sys,
       `CLAIM: "${claim}"\n\nSOURCES:\n${sourcesBlock(search, extracted)}\n\nReturn JSON: {"verdict":"confirmed|false|unverified|partly-true","explanation":"2-3 sentences","whatToDo":"one sentence","evidence":[{"quote":"short quote","url":"","official":true}]}`
     );
+    await dbInsert("rumor_checks", { claim, verdict: out.verdict, explanation: out.explanation, evidence: out.evidence });
     return Response.json(out);
   } catch (e) {
     console.error(e);

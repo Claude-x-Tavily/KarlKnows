@@ -1,5 +1,6 @@
 import { searchAndExtract, sourcesBlock, tavilySearch } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
+import { dbInsert } from "@/lib/db";
 import { geocode } from "@/lib/geo";
 
 export const maxDuration = 60;
@@ -60,6 +61,7 @@ Return JSON:
         geo: p.address ? await geocode(p.address) : await geocode(p.name),
       }))
     );
+    await dbInsert("plans", { address: where, lang, plan: { ...plan, places } });
     return Response.json({ ...plan, places, home });
   } catch (e) {
     console.error(e);

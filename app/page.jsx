@@ -93,7 +93,10 @@ function Rumor({ lang }) {
   const [claim, setClaim] = useState("");
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState(null);
-  async function go() { setBusy(true); setR(null); setR(await api("/api/rumor", { claim, lang })); setBusy(false); }
+  const [recent, setRecent] = useState([]);
+  const load = () => api("/api/recent").then((j) => setRecent(j.rumors || [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+  async function go() { setBusy(true); setR(null); setR(await api("/api/rumor", { claim, lang })); setBusy(false); load(); }
   return (
     <div>
       <div className="row" style={{ marginBottom: 12 }}>
@@ -107,6 +110,12 @@ function Rumor({ lang }) {
           <p>{r.explanation}</p>
           {r.whatToDo && <p><b>What to do:</b> {r.whatToDo}</p>}
           {(r.evidence || r.sources || []).map((e, i) => <div key={i} style={{ margin: "6px 0" }}>{e.official && <span className="pill confirmed">official</span>} “{e.quote || e.title}” <Src url={e.url} /></div>)}
+        </div>
+      )}
+      {recent.length > 0 && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <h3>What SF is asking right now</h3>
+          {recent.map((x) => <div key={x.id} style={{ margin: "6px 0" }}><span className={"pill " + x.verdict}>{x.verdict}</span> {x.claim}</div>)}
         </div>
       )}
     </div>
