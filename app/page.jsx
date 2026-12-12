@@ -1,4 +1,5 @@
 "use client";
+import { api } from "@/lib/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
 import Onboarding from "@/components/Onboarding";
@@ -14,10 +15,6 @@ const City3D = dynamic(() => import("@/components/City3D"), { ssr: false });
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
 
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  return r.json();
-}
 const Src = ({ url }) => url ? <a className="src" href={url} target="_blank" rel="noreferrer">↗ {new URL(url).hostname.replace("www.", "")}</a> : null;
 
 function AlertsBanner({ alerts }) {

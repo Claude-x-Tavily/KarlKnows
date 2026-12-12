@@ -1,4 +1,4 @@
-import { cachedRoute } from "@/lib/cache";
+import { cachedRoute, getFromBody } from "@/lib/cache";
 import { tavilyResearch, searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
@@ -26,3 +26,4 @@ async function rawPOST(req) {
 }
 
 export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 3600, cdnMaxAge: 0 });
+export const GET = getFromBody(POST);

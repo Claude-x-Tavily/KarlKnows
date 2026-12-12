@@ -1,10 +1,7 @@
 "use client";
+import { api } from "@/lib/client";
 import { useEffect, useState } from "react";
 
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  return r.json();
-}
 const Src = ({ url }) => {
   if (!url) return null;
   try { return <a className="src" href={url} target="_blank" rel="noreferrer">↗ {new URL(url).hostname.replace("www.", "")}</a>; } catch { return null; }
