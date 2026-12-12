@@ -1,4 +1,5 @@
 "use client";
+import { api } from "@/lib/client";
 import { useEffect, useState } from "react";
 
 // "My people" circle. Stored on this device only (localStorage): private, and works offline.
@@ -27,7 +28,7 @@ export function People({ lang, setPoints }) {
   async function check(p) {
     setBusy((b) => ({ ...b, [p.id]: true }));
     try {
-      const r = await fetch("/api/checkon", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: p.name, address: p.address, needs: p.needs, lang }) }).then((x) => x.json());
+      const r = await api("/api/checkon", { name: p.name, address: p.address, needs: p.needs, lang });
       const next = load().map((x) => (x.id === p.id ? { ...x, last: r, checkedAt: new Date().toISOString() } : x));
       setPeople(next);
       const pts = next.filter((x) => x.last?.home).map((x) => ({ ...x.last.home, name: x.name, type: "home", note: x.last.status }));
