@@ -23,7 +23,11 @@ async function nwsAlerts() {
 }
 
 export async function GET(req) {
-  const lang = new URL(req.url).searchParams.get("lang") || "English";
+  const sp = new URL(req.url).searchParams;
+  const lang = sp.get("lang") || "English";
+  const area = sp.get("area") || "";
+  const needs = sp.get("needs") || "";
+  const forYou = area || needs ? ` The reader lives in ${area || "San Francisco"}${needs ? " and their needs are: " + needs : ""}. Add "forYou": one short sentence on what today's situation means for them specifically (or that nothing affects them).` : "";
   try {
     const [nws, news] = await Promise.all([
       nwsAlerts(),
@@ -35,10 +39,10 @@ export async function GET(req) {
     const items = (news.results || []).map((r) => ({ title: r.title, url: r.url, content: r.content, date: r.published_date }));
     if (!hasClaude()) return Response.json({ demo: true, nws, items, digest: news.answer || "" });
 
-    const sys = `You are Karl, a San Francisco emergency alert desk. Summarize what's happening in SF right now from official NWS alerts and the last 24h of news. Only include items actually about San Francisco or the Bay Area. Be calm and precise. ${langLine(lang)}`;
+    const sys = `You are Karl, a San Francisco emergency alert desk. Summarize what's happening in SF right now from official NWS alerts and the last 24h of news. Only include items actually about San Francisco or the Bay Area. Be calm and precise.${forYou} ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,
-      `NWS ACTIVE ALERTS:\n${JSON.stringify(nws)}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]}`
+      `NWS ACTIVE ALERTS:\n${JSON.stringify(nws)}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]${forYou ? ',"forYou":""' : ""}}`
     );
     return Response.json({ ...out, nws });
   } catch (e) {
