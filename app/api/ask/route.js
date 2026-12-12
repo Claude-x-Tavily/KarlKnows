@@ -17,9 +17,10 @@ const MODEL = process.env.ASK_MODEL || "claude-haiku-5-5";
 const TOOL_TIMEOUT_MS = 12000;
 const BASE = "http://karl.local";
 
+// Pass each route's real path: cachedRoute keys on it, so a shared path can return another tool's cached answer.
 const get = async (h, path) => (await h(new Request(BASE + path))).json();
-const post = async (h, body) =>
-  (await h(new Request(BASE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))).json();
+const post = async (h, path, body) =>
+  (await h(new Request(BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))).json();
 
 const TOOLS = [
   { name: "quakes_and_tides", label: "USGS quakes + NOAA tides", description: "Live USGS earthquakes within 100 km of SF in the last 7 days (magnitude, place, time) and NOAA San Francisco tide predictions (highs/lows, next 72h). Use for 'was that a quake?', aftershocks, 'when is high tide?', king tides and coastal flooding timing.",
@@ -74,13 +75,13 @@ async function runTool(name, input, ctx) {
       const r = await tavilyResearch(input.question);
       return { status: r.status, report: (r.content || r.report || JSON.stringify(r)).slice(0, 6000), sources: r.sources };
     }
-    case "sf_live_alerts": return get(alertsGET, `/?lang=${encodeURIComponent(lang)}`);
-    case "flood_outlook": return get(floodGET, `/?lang=${encodeURIComponent(lang)}`);
-    case "power_outages": return get(powerGET, `/?lang=${encodeURIComponent(lang)}&area=${encodeURIComponent(input.area || "")}`);
-    case "home_risk_briefing": return post(briefingPOST, { address: input.address, lang });
-    case "check_rumor": return post(rumorPOST, { claim: input.claim, lang });
-    case "check_on_person": return post(checkonPOST, { ...input, lang });
-    case "aftermath_help": return post(aftermathPOST, { situation: input.situation, lang });
+    case "sf_live_alerts": return get(alertsGET, `/api/alerts?lang=${encodeURIComponent(lang)}`);
+    case "flood_outlook": return get(floodGET, `/api/flood?lang=${encodeURIComponent(lang)}`);
+    case "power_outages": return get(powerGET, `/api/power?lang=${encodeURIComponent(lang)}&area=${encodeURIComponent(input.area || "")}`);
+    case "home_risk_briefing": return post(briefingPOST, "/api/briefing", { address: input.address, lang });
+    case "check_rumor": return post(rumorPOST, "/api/rumor", { claim: input.claim, lang });
+    case "check_on_person": return post(checkonPOST, "/api/checkon", { ...input, lang });
+    case "aftermath_help": return post(aftermathPOST, "/api/aftermath", { situation: input.situation, lang });
     default: return { error: "unknown tool" };
   }
 }
