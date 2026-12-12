@@ -36,6 +36,7 @@ export function AlertWatcher({ alerts }) {
     if (!alerts || alerts.error) return;
     const r = RANK[alerts.status] ?? 0;
     const last = prev.current ?? Number(localStorage.getItem("karl-last-rank") ?? 0);
+    if (alerts.nwsUnavailable && r < last) return; // a failed NWS check doesn't lower the level
     if (r > last && r >= 2) notify(`🆘 Karl Knows: ${alerts.status.toUpperCase()}`, alerts.headline || "");
     prev.current = r;
     try { localStorage.setItem("karl-last-rank", String(r)); } catch {}
