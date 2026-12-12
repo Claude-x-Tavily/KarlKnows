@@ -1,3 +1,4 @@
+import { cachedRoute } from "@/lib/cache";
 import { tavilySearch } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
@@ -22,7 +23,7 @@ async function nwsAlerts() {
   }
 }
 
-export async function GET(req) {
+async function rawGET(req) {
   const sp = new URL(req.url).searchParams;
   const lang = sp.get("lang") || "English";
   const area = sp.get("area") || "";
@@ -50,3 +51,5 @@ export async function GET(req) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const GET = cachedRoute(rawGET, { method: "GET", ttl: 300, cdnMaxAge: 300 });

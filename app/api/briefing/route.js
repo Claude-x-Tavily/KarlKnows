@@ -1,3 +1,4 @@
+import { cachedRoute } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock, tavilySearch } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 import { dbInsert } from "@/lib/db";
@@ -5,7 +6,7 @@ import { geocode } from "@/lib/geo";
 
 export const maxDuration = 60;
 
-export async function POST(req) {
+async function rawPOST(req) {
   const { address, lang } = await req.json();
   const where = address || "San Francisco";
   try {
@@ -70,3 +71,5 @@ Return JSON:
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 3600, cdnMaxAge: 0 });

@@ -1,3 +1,4 @@
+import { cachedRoute } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { factsBlock, SF_FACTS } from "@/lib/sfFacts";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
@@ -16,7 +17,7 @@ async function forecast() {
   } catch { return []; }
 }
 
-export async function GET(req) {
+async function rawGET(req) {
   const lang = new URL(req.url).searchParams.get("lang") || "English";
   try {
     const [fc, web] = await Promise.all([
@@ -33,3 +34,5 @@ export async function GET(req) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const GET = cachedRoute(rawGET, { method: "GET", ttl: 900, cdnMaxAge: 600 });
