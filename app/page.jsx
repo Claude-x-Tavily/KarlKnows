@@ -12,6 +12,7 @@ import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/compon
 import { People, TapForHelp } from "@/components/People";
 import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
 import { FogOMeter } from "@/components/Readiness";
+import { RightNow } from "@/components/RightNow";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
 
@@ -314,6 +315,7 @@ function HomeInner() {
               <City3D status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
             </section>
             <ForecastCard lang={lang} onMore={() => go("before", "flood")} />
+            <RightNow />
             <FogOMeter go={go} />
             <AskKarl setPoints={setPoints} alerts={alerts} />
             <div className="next-steps">
