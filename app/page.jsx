@@ -9,6 +9,7 @@ import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
+import { FogOMeter } from "@/components/Readiness";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
 
@@ -305,6 +306,7 @@ function HomeInner() {
               </div>
               <City3D status={alerts?.status || "advisory"} hotspots={CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name }))} />
             </section>
+            <FogOMeter go={go} />
             <AskKarl setPoints={setPoints} alerts={alerts} />
             <div className="next-steps">
               <button className="step-card" onClick={() => go("before")}><b>Prepare</b><span>Flood risk for your block, your go-bag plan, shelters on the map, rumor check.</span><i aria-hidden="true">Start my plan</i></button>
