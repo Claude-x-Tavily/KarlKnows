@@ -12,7 +12,9 @@ import { POST as checkonPOST } from "../checkon/route";
 import { POST as aftermathPOST } from "../aftermath/route";
 
 export const maxDuration = 300;
-const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
+// Low latency: Haiku drives the chat (plans, picks tools, writes). Override with ASK_MODEL.
+const MODEL = process.env.ASK_MODEL || "claude-haiku-5-5";
+const TOOL_TIMEOUT_MS = 12000;
 const BASE = "http://karl.local";
 
 const get = async (h, path) => (await h(new Request(BASE + path))).json();
@@ -98,7 +100,7 @@ async function claudeTurn(system, messages, onText) {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 2500, system, tools: TOOLS.map(({ label, ...t }) => t), messages, stream: true }),
+    body: JSON.stringify({ model: MODEL, max_tokens: 1400, system, tools: TOOLS.map(({ label, ...t }) => t), messages, stream: true }),
   });
   if (!res.ok) throw new Error(`Claude ${res.status}: ${await res.text()}`);
   const blocks = [];
@@ -155,6 +157,7 @@ ${simulatedAlert ? `DEMO DRILL: a SIMULATED alert is active in the app (not real
 Treat it as the current situation for this drill and plan around it, but label it "DEMO" when you mention it. Still use tools for real resources (shelters, sandbags, services, the person's home risks, checking on their people).
 
 ` : ""}HOW TO WORK:
+- This is a chat. For greetings, thanks, follow-ups you can answer from the conversation, or general prep advice, reply right away WITHOUT tools, in 1-4 sentences.
 - Before your first tool call, write one short sentence of plan (e.g. "Checking live alerts and flood risk near your home in the Marina.").
 - Call several tools in the SAME turn when they are independent; they run in parallel. Aim for 2-5 tool calls total, at most 3 rounds.
 - Use the person's home address/neighborhood and needs as tool inputs without asking them for it again.
@@ -163,7 +166,7 @@ Treat it as the current situation for this drill and plan around it, but label i
 - Only state facts the tools returned. Cite sources inline as markdown links. If nothing current is reported, say so plainly.
 - If sf_live_alerts fails or returns nwsUnavailable, say National Weather Service alerts couldn't be checked and link https://www.weather.gov/mtr/. Never tell them it is all clear.
 
-ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
+ANSWER FORMAT (for tool-backed answers; markdown, under ~170 words, in ${lang}):
 - Start with a bold one-line bottom line for THIS person.
 - Then "**What this means for you**" (2-4 bullets tied to their home and needs), then "**Do now**" (numbered, max 4 concrete steps), then sources.
 - If someone in their circle may be affected, say who and suggest checking on them.
@@ -195,7 +198,7 @@ ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
               const id = ++n, t0 = Date.now();
               send({ t: "step", id, tool: u.name, label: LABEL[u.name] || u.name, input: u.input });
               let out;
-              try { out = await runTool(u.name, u.input, ctx); } catch (e) { out = { error: String(e.message || e) }; }
+              try { out = await Promise.race([runTool(u.name, u.input, ctx), new Promise((_, rej) => setTimeout(() => rej(new Error("timed out, answer without it")), TOOL_TIMEOUT_MS))]); } catch (e) { out = { error: String(e.message || e) }; }
               send({ t: "step_done", id, ms: Date.now() - t0, summary: summarize(u.name, out), ok: !out?.error, data: u.name === "check_on_person" || u.name === "home_risk_briefing" ? { home: out?.home, places: out?.places } : undefined });
               return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out).slice(0, 9000) };
             })
