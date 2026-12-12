@@ -117,7 +117,7 @@ async function claudeTurn(system, messages, onText) {
 }
 
 export async function POST(req) {
-  const { question, history = [], profile = {}, people = [] } = await req.json();
+  const { question, history = [], profile = {}, people = [], simulatedAlert = null } = await req.json();
   const lang = profile.language || "English";
   const now = new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "full", timeStyle: "short" });
   const system = `You are Karl, a calm, warm San Francisco disaster sidekick ("Prepared before. Helped after."). It is ${now} in SF.
@@ -130,7 +130,10 @@ THE PERSON (personalize everything to this):
 - Needs / household: ${profile.needs || "not given"}
 - Their people: ${people.length ? people.map((p) => `${p.name} at ${p.address}${p.needs ? ` (${p.needs})` : ""}`).join("; ") : "none saved"}
 
-HOW TO WORK:
+${simulatedAlert ? `DEMO DRILL: a SIMULATED alert is active in the app (not real): ${JSON.stringify(simulatedAlert).slice(0, 1500)}
+Treat it as the current situation for this drill and plan around it, but label it "DEMO" when you mention it. Still use tools for real resources (shelters, sandbags, services, the person's home risks, checking on their people).
+
+` : ""}HOW TO WORK:
 - Before your first tool call, write one short sentence of plan (e.g. "Checking live alerts and flood risk near your home in the Marina.").
 - Call several tools in the SAME turn when they are independent; they run in parallel. Aim for 2-5 tool calls total, at most 3 rounds.
 - Use the person's home address/neighborhood and needs as tool inputs without asking them for it again.

@@ -1,18 +1,18 @@
 export default function manifest() {
   return {
-    name: "Karl Knows — SF disaster sidekick",
+    name: "Karl Knows",
     short_name: "Karl Knows",
-    description: "Prepared before. Helped after.",
+    description: "Your SF disaster sidekick. Prepared before. Helped after.",
     start_url: "/",
     scope: "/",
-    display: "standalone",
     orientation: "portrait",
-    background_color: "#0F2233",
-    theme_color: "#0F2233",
+    display: "standalone",
+    background_color: "#E7EAE8",
+    theme_color: "#E7EAE8",
     icons: [
-      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-      { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }
