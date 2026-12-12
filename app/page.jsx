@@ -327,7 +327,7 @@ function HomeInner() {
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
-        <AccountButton />
+        {entered && <AccountButton />}
         </div>
       </header>
       <div className="wrap">
