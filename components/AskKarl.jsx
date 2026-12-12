@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccount, AccountPanel } from "@/components/Account";
 import { usePeople } from "@/components/People";
+import { ReadAloud } from "@/components/ReadAloud";
+import { VOICE, speak, stopSpeaking } from "@/lib/speech";
 
 const ICON = {
   karl_memory: "🧠", quakes_and_tides: "🫨",
@@ -18,21 +20,6 @@ const SUGGEST = [
   "The power just went out. What now?",
 ];
 
-// Voice: speech-to-text in, text-to-speech out, in the profile's language.
-const VOICE = { English: "en-US", "Español": "es-US", "中文": "zh-CN", Tagalog: "fil-PH", "Tiếng Việt": "vi-VN", "Русский": "ru-RU" };
-const plain = (md) => md.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*#_`>]/g, "").replace(/^\s*\d+[.)]\s+/gm, "").replace(/^\s*[-•]\s+/gm, "").replace(/\bSources?:.*$/gims, "");
-function speak(text, lang) {
-  try {
-    const synth = window.speechSynthesis; if (!synth) return;
-    synth.cancel();
-    const code = VOICE[lang] || "en-US";
-    const u = new SpeechSynthesisUtterance(plain(text).slice(0, 1800));
-    u.lang = code; u.rate = 1.02;
-    const v = synth.getVoices().find((x) => x.lang?.toLowerCase().startsWith(code.slice(0, 2).toLowerCase()));
-    if (v) u.voice = v;
-    synth.speak(u);
-  } catch {}
-}
 function deviceId() {
   try { let id = localStorage.getItem("karl-device-id"); if (!id) { id = "dev-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("karl-device-id", id); } return id; } catch { return ""; }
 }
@@ -107,7 +94,7 @@ export function AskKarl({ setPoints, alerts }) {
     try { setTalk(localStorage.getItem("karl-talk") === "1"); } catch {}
     window.speechSynthesis?.getVoices();
   }, []);
-  function toggleTalk() { const n = !talk; setTalk(n); try { localStorage.setItem("karl-talk", n ? "1" : "0"); } catch {} if (!n) window.speechSynthesis?.cancel(); }
+  function toggleTalk() { const n = !talk; setTalk(n); try { localStorage.setItem("karl-talk", n ? "1" : "0"); } catch {} if (!n) stopSpeaking(); }
   function listen() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) return;
@@ -118,7 +105,7 @@ export function AskKarl({ setPoints, alerts }) {
     r.onresult = (e) => { let t = ""; for (const res of e.results) t += res[0].transcript; setQ(t); if (e.results[e.results.length - 1].isFinal) final = t; };
     r.onend = () => { setListening(false); if (final.trim()) { if (!talk) { setTalk(true); try { localStorage.setItem("karl-talk", "1"); } catch {} } ask(final, true); } };
     r.onerror = () => setListening(false);
-    recRef.current = r; setListening(true); window.speechSynthesis?.cancel(); r.start();
+    recRef.current = r; setListening(true); stopSpeaking(); r.start();
   }
 
   async function ask(question, voice) {
@@ -204,7 +191,7 @@ export function AskKarl({ setPoints, alerts }) {
             {!busy || k < turns.length - 1 ? <div className="src" style={{ marginTop: 6 }}>{t.steps.length} tool call{t.steps.length === 1 ? "" : "s"} · Claude + Tavily</div> : null}
           </div>
           <div className="card">
-            <h3>Karl's answer {t.answer && !t.error && <button className="tab" style={{ float: "right", padding: "2px 10px", fontSize: 12 }} onClick={() => speak(t.answer, lang)}>🔊 Read aloud</button>}</h3>
+            <h3>Karl's answer {t.answer && !t.error && !(busy && k === turns.length - 1) && <ReadAloud parts={[t.answer]} lang={lang} style={{ float: "right" }} />}</h3>
             {t.error && <p>⚠️ {t.error}</p>}
             {t.answer ? <Md text={t.answer} /> : !t.error && <p className="spin">{t.steps.some((s) => s.state === "run") ? "Gathering live facts…" : "Thinking…"}</p>}
           </div>

@@ -15,6 +15,8 @@ import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
 import AddressInput from "@/components/AddressInput";
 import { FogOMeter } from "@/components/Readiness";
 import { RightNow } from "@/components/RightNow";
+import { ReadAloud } from "@/components/ReadAloud";
+import { stopSpeaking } from "@/lib/speech";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
 import ThemeToggle, { useTheme } from "@/components/ThemeToggle";
@@ -66,14 +68,18 @@ const Src = ({ url }) => url ? <a className="src" href={url} target="_blank" rel
 
 const NWS_URL = "https://www.weather.gov/mtr/";
 
-function AlertsBanner({ alerts }) {
+// The generated text of an alerts digest, for reading aloud.
+const alertWords = (d, list) => [d?.headline || d?.digest, d?.forYou, ...list.flatMap((a) => [a.title, a.what, a.action])];
+
+function AlertsBanner({ alerts, lang }) {
   if (!alerts) return <div className="banner"><span className="dot" /> <span className="spin">Karl is checking NWS + live news for San Francisco…</span></div>;
   if (alerts.error) return <div className="banner">Alerts unavailable: {alerts.error} <Src url={NWS_URL} /></div>;
   const st = alerts.status || "advisory";
-  return <div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}{alerts.forYou && <><br /><span style={{ opacity: .9 }}>✨ <b>For you:</b> {alerts.forYou}</span></>}</span></div>;
+  return <><div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}{alerts.forYou && <><br /><span style={{ opacity: .9 }}>✨ <b>For you:</b> {alerts.forYou}</span></>}</span></div>
+    <ReadAloud parts={alertWords(alerts, alerts.alerts || [])} lang={lang} style={{ marginTop: 8 }} /></>;
 }
 
-function Alerts({ alerts }) {
+function Alerts({ alerts, lang }) {
   if (!alerts) return <p className="spin">Loading live alerts…</p>;
   const list = alerts.alerts || (alerts.items || []).map((i) => ({ title: i.title, what: i.content, source: i.url, severity: "info" }));
   return (
@@ -81,6 +87,7 @@ function Alerts({ alerts }) {
       <PowerCard />
       <div className="card">
         <h3>What's happening in SF now</h3>
+        {list.length > 0 && <ReadAloud parts={alertWords(alerts, list)} lang={lang} />}
         {alerts.error ? <p className="muted">Alerts are unavailable right now. Check <Src url={NWS_URL} /></p>
           : list.length === 0 && <p className="muted">{alerts.nwsUnavailable ? "Nothing to list, but official NWS alerts couldn't be checked." : "No active alerts found."}</p>}
         {list.map((a, i) => (
@@ -140,6 +147,7 @@ function Prepare({ lang, setPoints, active }) {
         <div className="grid">
           <div className="card">
             <h3>Your risk briefing <span className="pill confirmed" style={{ float: "right" }}>✓ saved offline</span></h3>
+            <ReadAloud lang={lang} parts={[plan.summary, ...(plan.hazards || []).flatMap((h) => [h.name, h.why]), ...(plan.checklist || []), ...(plan.places || []).flatMap((p) => [p.name, p.address]), ...(plan.checkOn || [])]} />
             <p>{plan.summary}</p>
             {(plan.hazards || []).map((h, i) => <div key={i} style={{ margin: "6px 0" }}><span className={"pill " + h.level}>{h.level}</span> <b>{h.name}</b> — {h.why} <Src url={h.source} /></div>)}
             <h3 style={{ marginTop: 14 }}>Check on</h3>
@@ -160,6 +168,15 @@ function Prepare({ lang, setPoints, active }) {
   );
 }
 
+const VERDICT = {
+  English: { confirmed: "Confirmed", false: "False", outdated: "Outdated", unverified: "Unverified", "partly-true": "Partly true" },
+  "Español": { confirmed: "Confirmado", false: "Falso", outdated: "Desactualizado", unverified: "Sin verificar", "partly-true": "En parte cierto" },
+  "中文": { confirmed: "已证实", false: "不实", outdated: "已过时", unverified: "未经证实", "partly-true": "部分属实" },
+  Tagalog: { confirmed: "Kumpirmado", false: "Hindi totoo", outdated: "Luma na", unverified: "Hindi pa beripikado", "partly-true": "Bahagyang totoo" },
+  "Tiếng Việt": { confirmed: "Đã xác nhận", false: "Sai", outdated: "Đã lỗi thời", unverified: "Chưa kiểm chứng", "partly-true": "Đúng một phần" },
+  "Русский": { confirmed: "Подтверждено", false: "Неправда", outdated: "Устарело", unverified: "Не подтверждено", "partly-true": "Частично правда" },
+};
+
 function Rumor({ lang }) {
   const [claim, setClaim] = useState("");
   const [busy, setBusy] = useState(false);
@@ -179,6 +196,7 @@ function Rumor({ lang }) {
       {r && !r.error && (
         <div className="card">
           <span className={"pill verdict " + r.verdict}>{r.verdict}</span>
+          <ReadAloud lang={lang} parts={[VERDICT[lang]?.[r.verdict] || r.verdict, r.explanation, r.whatToDo]} style={{ marginLeft: 10 }} />
           <p>{r.explanation}</p>
           {r.whatToDo && <p><b>What to do:</b> {r.whatToDo}</p>}
           {(r.officialSays || r.crowdSays) && (
@@ -216,7 +234,7 @@ function Aftermath({ lang }) {
       {r?.error && <p>Error: {r.error}</p>}
       {r && !r.error && (
         <div className="grid">
-          <div className="card"><h3>Your first 3 steps</h3><p>{r.summary}</p><ol>{(r.firstThreeSteps || []).map((x, i) => <li key={i}>{x}</li>)}</ol></div>
+          <div className="card"><h3>Your first 3 steps</h3><ReadAloud lang={lang} parts={[r.summary, ...(r.firstThreeSteps || []), ...(r.programs || []).flatMap((p) => [p.name, p.whoQualifies, p.howToApply])]} /><p>{r.summary}</p><ol>{(r.firstThreeSteps || []).map((x, i) => <li key={i}>{x}</li>)}</ol></div>
           <div className="card"><h3>Programs you may qualify for</h3>
             {(r.programs || []).map((p, i) => <div key={i} style={{ marginBottom: 10 }}><b>{p.name}</b><div className="muted">Who: {p.whoQualifies}</div><div>How: {p.howToApply}</div><Src url={p.source} /></div>)}
             {(r.sources || []).map((p, i) => <div key={i}><a className="src" href={p.url}>{p.title}</a></div>)}
@@ -301,6 +319,7 @@ function HomeInner() {
   useEffect(() => { try { setEntered(!!localStorage.getItem("kk-entered") || !!localStorage.getItem("karl-demo") || !!profile.address || !!profile.neighborhood); } catch {} }, [profile.address, profile.neighborhood]);
   const enter = (how) => { try { localStorage.setItem("kk-entered", how); } catch {} setEntered(true); window.scrollTo({ top: 0 }); };
   useEffect(() => { if (profile.language) setLang(profile.language); }, [profile.language]);
+  useEffect(() => stopSpeaking, [view, tab, lang]);
   const area = profile.neighborhood || profile.address || "";
   const [alerts, setAlerts] = useState(null);
   const [points, setPoints] = useState([]);
@@ -349,7 +368,7 @@ function HomeInner() {
               <div className="home-text">
                 <h1 className="headline">{HEAD.split(" ").map((w, i) => <span key={i} style={{ animationDelay: `${120 + i * 90}ms` }}>{w} </span>)}</h1>
                 <p className="lede">{area ? `Your SF right now, around ${area}.` : "Get ready before the next flood, quake or outage. Find real help after."} Every answer cites its source.</p>
-                <AlertsBanner alerts={alerts} />
+                <AlertsBanner alerts={alerts} lang={lang} />
                 <TapForHelp alerts={alerts} onGoPeople={() => go("during", "people")} />
                 <AlertControls area={area} setAlerts={setAlerts} goAct={() => go("during", "alerts")} />
                 <NeighborhoodPulse openCommunity={openCommunity} />
@@ -379,7 +398,7 @@ function HomeInner() {
             <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} active={tab === "prepare"} /></div>
             <div key={tab} className="panel">
             {tab === "alerts" && <div style={{ marginBottom: 16 }}><NeighborhoodPulse openCommunity={openCommunity} /></div>}
-            {tab === "alerts" && <Alerts alerts={alerts} />}
+            {tab === "alerts" && <Alerts alerts={alerts} lang={lang} />}
             {tab === "rumor" && <Rumor lang={lang} />}
             {tab === "playbook" && <Playbook lang={lang} />}
             {tab === "report" && <Report lang={lang} />}
