@@ -108,7 +108,7 @@ function Prepare({ lang, setPoints }) {
   return (
     <div>
       <div className="row" style={{ marginBottom: 12 }}>
-        <AddressInput value={addr} onChange={setAddr} onPick={go} onEnter={go} placeholder="Your SF address or neighborhood (start typing, or use your location)" />
+        <AddressInput value={addr} onChange={setAddr} onPick={(label) => go(label)} onEnter={() => go()} useSaved placeholder="Your SF address or neighborhood (start typing, or use your location)" />
         <button className="go" disabled={busy} onClick={go}>{busy ? "Karl is researching…" : "Build my plan"}</button>
       </div>
       {busy && <Steps steps={["Tavily search: hazard maps for your area", "Tavily search: shelters and cooling centers nearby", "Tavily extract: reading SF72, DEM and USGS pages", "Claude: writing your plan with citations", "Mapping places near you"]} />}

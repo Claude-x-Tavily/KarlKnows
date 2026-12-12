@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from "react";
 
 // Address box with typeahead and a "use my location" button.
 // onPick(label) fires when the user chooses a suggestion or location resolves.
-export default function AddressInput({ value, onChange, onPick, onEnter, placeholder }) {
+const GEO_KEY = "kk-geo"; // shared with Onboarding so the browser only asks once
+const saveGeo = (lat, lng) => { try { localStorage.setItem(GEO_KEY, JSON.stringify({ lat, lng, at: Date.now() })); } catch {} };
+
+export default function AddressInput({ value, onChange, onPick, onEnter, placeholder, useSaved = false }) {
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
@@ -23,9 +26,9 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
     return () => clearTimeout(t);
   }, [value]);
 
-  function pick(label) {
+  function pick(label, at) {
     skip.current = true;
-    setOpen(false); setItems([]); onChange(label); onPick?.(label);
+    setOpen(false); setItems([]); onChange(label); onPick?.(label, at);
   }
 
   function locate() {
@@ -36,29 +39,30 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
       async ({ coords }) => {
         try {
           const j = await (await fetch(`/api/geo?lat=${coords.latitude}&lng=${coords.longitude}`)).json();
-          if (j.place) pick(j.place.label);
+          if (j.place) { saveGeo(coords.latitude, coords.longitude); pick(j.place.label, { lat: j.place.lat, lng: j.place.lng }); }
           else setMsg("You seem to be outside San Francisco. Type an SF address instead.");
         } catch { setMsg("Couldn't look up your address. Type it instead."); }
         setLocating(false);
       },
       (err) => {
         setLocating(false);
-        if (err.code === 1) localStorage.setItem("karl-loc-declined", "1");
         setMsg(err.code === 1 ? "Location is blocked. Allow it in your browser settings, or type your address." : "Couldn't get your location. Type your address instead.");
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   }
 
-  // Auto-locate once on first open when we have no saved address.
-  const auto = useRef(false);
+  // No address yet but the browser already gave us a position (onboarding, earlier visit):
+  // reuse it instead of asking again.
+  const used = useRef(false);
   useEffect(() => {
-    if (auto.current || value || localStorage.getItem("karl-loc-declined")) return;
-    auto.current = true;
-    navigator.permissions?.query({ name: "geolocation" }).then((p) => {
-      if (p.state === "denied") return;
-      locate();
-    }).catch(() => {});
+    if (!useSaved || used.current || value) return;
+    used.current = true;
+    try {
+      const g = JSON.parse(localStorage.getItem(GEO_KEY) || "null");
+      if (!g) return;
+      fetch(`/api/geo?lat=${g.lat}&lng=${g.lng}`).then((r) => r.json()).then((j) => j.place && pick(j.place.label, { lat: j.place.lat, lng: j.place.lng })).catch(() => {});
+    } catch {}
   }, []); // eslint-disable-line
 
   return (
@@ -71,14 +75,14 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={(e) => { if (e.key === "Enter") { setOpen(false); onEnter?.(); } if (e.key === "Escape") setOpen(false); }}
         />
-        <button type="button" className="go" disabled={locating} onClick={() => { localStorage.removeItem("karl-loc-declined"); locate(); }} title="Use my current location" aria-label="Use my current location" style={{ flex: "none" }}>
+        <button type="button" className="go" disabled={locating} onClick={locate} title="Use my current location" aria-label="Use my current location" style={{ flex: "none" }}>
           {locating ? "Locating…" : "📍 My location"}
         </button>
       </div>
       {open && items.length > 0 && (
         <ul role="listbox" style={{ position: "absolute", zIndex: 20, left: 0, right: 0, top: "100%", margin: "6px 0 0", padding: 6, listStyle: "none", background: "#0F2233", border: "1px solid var(--line)", borderRadius: 14, boxShadow: "0 12px 30px rgba(0,0,0,.4)" }}>
           {items.map((s, i) => (
-            <li key={i} role="option" onMouseDown={(e) => { e.preventDefault(); pick(s.label); }} style={{ padding: "10px 12px", borderRadius: 10, cursor: "pointer" }}>
+            <li key={i} role="option" onMouseDown={(e) => { e.preventDefault(); pick(s.label, { lat: s.lat, lng: s.lng }); }} style={{ padding: "10px 12px", borderRadius: 10, cursor: "pointer" }}>
               {s.kind === "neighborhood" ? "🏘️ " : "📍 "}{s.label}
             </li>
           ))}
