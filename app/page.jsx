@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline } from "@/components/Features";
+import { People, TapForHelp } from "@/components/People";
 
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
@@ -171,7 +172,7 @@ export default function Home() {
   const [points, setPoints] = useState([]);
   useEffect(() => { api("/api/alerts?lang=" + encodeURIComponent(lang)).then(setAlerts).catch((e) => setAlerts({ error: String(e) })); }, [lang]);
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
-  const TABS = [["prepare", "🧭 Prepare"], ["flood", "🌊 Flood watch"], ["alerts", "🚨 Live alerts"], ["power", "⚡ Power"], ["rumor", "🔎 Rumor vs real"], ["checkon", "💛 Check on mom"], ["aftermath", "🤝 Get help"], ["map", "🗺️ Map & cams"], ["offline", "📴 Offline plan"]];
+  const TABS = [["prepare", "🧭 Prepare"], ["flood", "🌊 Flood watch"], ["alerts", "🚨 Live alerts"], ["power", "⚡ Power"], ["rumor", "🔎 Rumor vs real"], ["people", "👥 My people"], ["checkon", "💛 Check on mom"], ["aftermath", "🤝 Get help"], ["map", "🗺️ Map & cams"], ["offline", "📴 Offline plan"]];
   return (
     <div className="wrap">
       <header>
@@ -179,6 +180,7 @@ export default function Home() {
         <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
       </header>
       <AlertsBanner alerts={alerts} />
+      <TapForHelp alerts={alerts} onGoPeople={() => setTab("people")} />
       <div className="tabs">{TABS.map(([k, l]) => <button key={k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div>
       <div style={{ display: tab === "prepare" ? "block" : "none" }}><Prepare lang={lang} setPoints={setPoints} /></div>
       {tab === "alerts" && <Alerts alerts={alerts} />}
@@ -188,7 +190,8 @@ export default function Home() {
       {tab === "power" && <Power lang={lang} />}
       {tab === "checkon" && <CheckOn lang={lang} setPoints={setPoints} />}
       {tab === "offline" && <OfflinePlan />}
-      {(tab === "map" || tab === "prepare" || tab === "checkon") && (
+      {tab === "people" && <People lang={lang} setPoints={setPoints} />}
+      {(tab === "map" || tab === "prepare" || tab === "checkon" || tab === "people") && (
         <div className="card" style={{ marginTop: 14 }}>
           <h3>Map</h3>
           <SFMap points={[...points, ...(tab === "map" ? camPts : [])]} />
