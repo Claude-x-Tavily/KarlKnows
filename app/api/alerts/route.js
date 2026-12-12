@@ -1,0 +1,48 @@
+import { tavilySearch } from "@/lib/tavily";
+import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
+
+export const maxDuration = 60;
+
+async function nwsAlerts() {
+  try {
+    const res = await fetch("https://api.weather.gov/alerts/active?point=37.7749,-122.4194", {
+      headers: { "User-Agent": "KarlKnows-hackathon-demo/0.1", Accept: "application/geo+json" },
+      cache: "no-store",
+    });
+    const j = await res.json();
+    return (j.features || []).map((f) => ({
+      headline: f.properties.headline,
+      severity: f.properties.severity,
+      event: f.properties.event,
+      description: (f.properties.description || "").slice(0, 600),
+      url: "https://www.weather.gov/mtr/",
+    }));
+  } catch (e) {
+    return [];
+  }
+}
+
+export async function GET(req) {
+  const lang = new URL(req.url).searchParams.get("lang") || "English";
+  try {
+    const [nws, news] = await Promise.all([
+      nwsAlerts(),
+      tavilySearch(
+        "San Francisco emergency OR outage OR closure OR evacuation OR air quality OR fire OR flood today",
+        { topic: "news", time_range: "day", max_results: 8 }
+      ),
+    ]);
+    const items = (news.results || []).map((r) => ({ title: r.title, url: r.url, content: r.content, date: r.published_date }));
+    if (!hasClaude()) return Response.json({ demo: true, nws, items, digest: news.answer || "" });
+
+    const sys = `You are Karl, a San Francisco emergency alert desk. Summarize what's happening in SF right now from official NWS alerts and the last 24h of news. Only include items actually about San Francisco or the Bay Area. Be calm and precise. ${langLine(lang)}`;
+    const out = await askClaudeJSON(
+      sys,
+      `NWS ACTIVE ALERTS:\n${JSON.stringify(nws)}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]}`
+    );
+    return Response.json({ ...out, nws });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}

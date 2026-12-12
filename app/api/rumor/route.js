@@ -1,0 +1,26 @@
+import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
+import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
+
+export const maxDuration = 60;
+
+export async function POST(req) {
+  const { claim, lang } = await req.json();
+  try {
+    const { search, extracted } = await searchAndExtract(
+      `San Francisco ${claim}`,
+      { search_depth: "advanced", time_range: "week" },
+      3
+    );
+    if (!hasClaude())
+      return Response.json({ demo: true, verdict: "unverified", explanation: search.answer, sources: search.results });
+    const sys = `You are Karl's rumor-vs-reality checker for San Francisco. Judge the claim ONLY against the sources. Prefer official sources (sf.gov, sfdem.org, SF72, NWS, PG&E, BART, SFMTA, Caltrans, CHP). If sources don't clearly settle it, say "unverified". ${langLine(lang)}`;
+    const out = await askClaudeJSON(
+      sys,
+      `CLAIM: "${claim}"\n\nSOURCES:\n${sourcesBlock(search, extracted)}\n\nReturn JSON: {"verdict":"confirmed|false|unverified|partly-true","explanation":"2-3 sentences","whatToDo":"one sentence","evidence":[{"quote":"short quote","url":"","official":true}]}`
+    );
+    return Response.json(out);
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}
