@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCommunity } from "@/components/CommunityStore";
 import { matchHelpers } from "@/lib/communitySeed";
 import "@/app/community.css";
+import { DrivesPanel, DriveView, WalletLine } from "@/components/Drives";
 
 const EMOJI = ["👍", "❤️", "🙏", "😮", "💪"];
 const CATS = { offer: ["Power", "Supplies", "Ride", "Hands", "Kids", "Medical", "Language", "Shelter"], request: ["Ride", "Supplies", "Hands", "Power", "Medical", "Kids", "Language", "Check on someone"] };
@@ -16,7 +17,8 @@ export function Community({ openGroupId, setPoints }) {
   const c = useCommunity();
   const [gid, setGid] = useState(null);
   const [showInfo, setShowInfo] = useState(false);
-  useEffect(() => { if (openGroupId) setGid(openGroupId); }, [openGroupId]);
+  const [drive, setDrive] = useState(null);
+  useEffect(() => { if (openGroupId) { setGid(openGroupId); setDrive(null); } }, [openGroupId]);
   // Default: your neighborhood's announcements (or the first community you're in).
   useEffect(() => {
     if (c.loading || gid) return;
@@ -30,10 +32,10 @@ export function Community({ openGroupId, setPoints }) {
     <div className="cm-wrap">
       {c.mode === "local" && <div className="cm-note">Preview: community tables aren't set up on the server yet, so messages stay on this device.</div>}
       {c.mode === "demo" && <div className="cm-note demo">🧪 Demo neighbors are simulated. Try "Simulate flood warning" and watch Announcements.</div>}
-      <div className={"cm" + (g ? " has-chat" : "")}>
-        <Sidebar gid={gid} open={(id) => { setGid(id); setShowInfo(false); }} />
+      <div className={"cm" + (g || drive ? " has-chat" : "")}>
+        <Sidebar gid={gid} open={(id) => { setGid(id); setShowInfo(false); setDrive(null); }} openDrive={(d) => setDrive(d)} />
         <section className="cm-main">
-          {g ? <Chat key={g.id} g={g} back={() => setGid(null)} info={() => setShowInfo((v) => !v)} showInfo={showInfo} setPoints={setPoints} />
+          {drive ? <div className="cm-drive-pane"><DriveView key={drive.id} id={drive.id} encoded={null} embedded onBack={() => setDrive(null)} /></div> : g ? <Chat key={g.id} g={g} back={() => setGid(null)} info={() => setShowInfo((v) => !v)} showInfo={showInfo} setPoints={setPoints} />
             : <div className="cm-empty"><b>Pick a group</b><p className="muted">Your neighborhood's announcements, your block, your building and the people who look out for each other.</p></div>}
         </section>
       </div>
@@ -42,12 +44,13 @@ export function Community({ openGroupId, setPoints }) {
   );
 }
 
-function Sidebar({ gid, open }) {
+function Sidebar({ gid, open, openDrive }) {
   const c = useCommunity();
   const mine = c.communities.filter((x) => c.isMember(x.id));
   const others = c.communities.filter((x) => !c.isMember(x.id)).sort((a, b) => (b.id === c.home?.id) - (a.id === c.home?.id));
   return (
     <aside className="cm-side">
+      <WalletLine />
       <MySkills />
       {mine.length === 0 && c.home && (
         <div className="cm-suggest">
@@ -56,7 +59,7 @@ function Sidebar({ gid, open }) {
           <button className="go" onClick={async () => { await c.join(c.home.id); open(c.home.id + "-announcements"); }}>Join</button>
         </div>
       )}
-      {mine.map((cm) => <CommunityBlock key={cm.id} cm={cm} gid={gid} open={open} />)}
+      {mine.map((cm) => <CommunityBlock key={cm.id} cm={cm} gid={gid} open={open} openDrive={openDrive} />)}
       <h4 className="cm-h">Discover neighborhoods</h4>
       {others.map((cm) => (
         <div key={cm.id} className="cm-disc">
@@ -69,7 +72,7 @@ function Sidebar({ gid, open }) {
   );
 }
 
-function CommunityBlock({ cm, gid, open }) {
+function CommunityBlock({ cm, gid, open, openDrive }) {
   const c = useCommunity();
   const role = c.roleIn(cm.id);
   const groups = c.groups.filter((g) => g.community_id === cm.id).sort((a, b) => a.sort - b.sort);
@@ -95,6 +98,7 @@ function CommunityBlock({ cm, gid, open }) {
           </button>
         );
       })}
+      <DrivesPanel communityId={cm.id} name={cm.name} open={openDrive} />
       <div className="cm-row-actions">
         {adding ? (
           <form onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; const id = await c.createGroup(cm.id, name.trim(), "💬", "Created by " + c.myName); setAdding(false); setName(""); id && open(id); }} className="row" style={{ gap: 6 }}>
