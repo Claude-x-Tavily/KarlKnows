@@ -1,0 +1,148 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@page{size:Letter;margin:0}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,"Helvetica Neue",Arial,sans-serif;color:#14213D;font-size:9.5pt;line-height:1.4}
+.page{width:8.5in;height:11in;padding:.5in .6in;position:relative;background:#F6F1EA;page-break-after:always;overflow:hidden}
+.page:last-child{page-break-after:auto}
+.hero{background:#14213D;color:#F6F1EA;margin:-.55in -.6in 18px;padding:.4in .6in .3in;position:relative}
+.hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:linear-gradient(90deg,#0F766E 0 60%,#E2552D 60%)}
+.kicker{font-size:7.5pt;letter-spacing:.14em;text-transform:uppercase;color:#E2552D;font-weight:700}
+h1{font-size:34pt;margin:4px 0 0;letter-spacing:-.02em}
+.tag{font-size:15pt;color:#cfe9e5;margin:2px 0 12px;font-style:italic}
+.links a{color:#F6F1EA;text-decoration:none;border:1px solid #0F766E;background:#0F766E;border-radius:999px;padding:4px 12px;margin-right:8px;font-size:9.5pt;font-weight:600}
+.links a.o{background:#E2552D;border-color:#E2552D}
+h2{font-size:12pt;color:#0F766E;margin:11px 0 5px;text-transform:uppercase;letter-spacing:.06em}
+h3{font-size:10.5pt;margin:0 0 4px}
+p{margin:0 0 7px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.card{background:#fff;border-radius:10px;padding:10px 12px;border-left:4px solid #0F766E}
+.card.o{border-left-color:#E2552D}
+ul{margin:0;padding-left:16px}li{margin-bottom:3px}
+.pill{display:inline-block;background:#0F766E;color:#fff;border-radius:4px;padding:1px 6px;font-size:8pt;font-weight:700;margin-right:4px}
+.pill.o{background:#E2552D}.pill.n{background:#14213D}
+table{width:100%;border-collapse:collapse;font-size:9.3pt;background:#fff;border-radius:8px;overflow:hidden}
+td,th{padding:4px 8px;text-align:left;border-bottom:1px solid #eadfd0;vertical-align:top}th{background:#14213D;color:#F6F1EA;font-size:8.5pt;text-transform:uppercase;letter-spacing:.05em}
+.arch{display:flex;align-items:stretch;gap:6px;font-size:8.8pt}
+.arch div{flex:1;background:#fff;border-radius:8px;padding:8px;border-top:4px solid #0F766E}
+.arch .ar{flex:0 0 14px;background:none;border:0;padding:0;display:flex;align-items:center;color:#E2552D;font-weight:800}
+ol{margin:0;padding-left:18px}ol li{margin-bottom:5px}
+.foot{position:absolute;bottom:.16in;left:.6in;right:.6in;font-size:8pt;color:#6b7280;display:flex;justify-content:space-between}
+.team td:first-child{font-weight:700}
+.team a{color:#0F766E;text-decoration:none}
+.live .card{padding:7px 10px;font-size:8.6pt;line-height:1.32}.live h3{font-size:9.6pt;margin-bottom:2px}
+.quote{font-size:12pt;border-left:4px solid #E2552D;padding:4px 12px;margin:6px 0 10px;background:#fff;border-radius:0 8px 8px 0}
+</style></head><body>
+
+<div class="page">
+<div class="hero">
+<div class="kicker">Claude Community × Tavily Build Day · San Francisco · Dec 12, 2026 · Track 3: Ready for Anything</div>
+<h1>Karl Knows</h1>
+<div class="tag">Prepared before. Helped after.</div>
+<div class="links"><a class="o" href="https://karlknows.vercel.app">▶ karlknows.vercel.app</a><a href="https://github.com/Claude-x-Tavily/KarlKnows">github.com/Claude-x-Tavily/KarlKnows</a></div>
+</div>
+
+<div class="quote">Karl is San Francisco's disaster sidekick: one app that helps you get ready before a storm, flood or quake, and tells you exactly where to get help after it hits, grounded in live official data and cited sources.</div>
+
+<h2>The problem</h2>
+<p>When a storm rolls into SF, the information people need is scattered across NWS alerts, Caltrans cameras, PG&amp;E outage maps, city pages, news sites and a flood of social posts. Rumors spread faster than official updates ("BART is shut down", "the Marina is evacuating"). Preparedness advice is generic, not tied to <i>your</i> block, <i>your</i> kids, or <i>your</i> mom in the Outer Sunset on oxygen. And when the event hits, connectivity is patchy and nobody wants to read a PDF from FEMA.</p>
+
+<h2>Our solution</h2>
+<p>One customer-facing system with two modes, starting with the threat SF faces most often this season: <b>flooding</b>.</p>
+<div class="grid">
+<div class="card"><h3><span class="pill">PREPARE</span>Before the event</h3>
+<ul><li><b>Address briefing:</b> type a neighborhood or address, get a personal plan with cited sources and map pins</li>
+<li><b>Flood watch:</b> live NWS forecast for SF with a "do this today" sandbag card</li>
+<li><b>Rumor vs real:</b> paste a claim, Karl checks official sources and quotes the evidence</li>
+<li><b>Offline plan:</b> your plan is saved on the device for when the network drops</li></ul></div>
+<div class="card o"><h3><span class="pill o">ACT</span>During and after</h3>
+<ul><li><b>Live alerts:</b> NWS alerts + last-24h news, summarized by severity, with browser notifications when it gets worse</li>
+<li><b>Tap for help (SOS):</b> severity-tiered next steps and local numbers</li>
+<li><b>My people / Check on mom:</b> a circle of family and friends with location-aware risk checks</li>
+<li><b>Power watcher:</b> PG&amp;E and outage trackers in one card</li>
+<li><b>Aftermath navigator:</b> FEMA, SBA, D-SNAP and SF programs you may qualify for</li></ul></div>
+</div>
+
+<h2>Architecture</h2>
+<div class="arch">
+<div><b>Client</b><br>Next.js 16 app (React), PWA with offline service worker, Leaflet map, local plan cache</div><div class="ar">→</div>
+<div><b>API routes on Vercel</b><br>/briefing /alerts /rumor /flood /power /outages /checkon /aftermath /ask (NDJSON stream)</div><div class="ar">→</div>
+<div><b>AI + search</b><br>Claude Haiku 5.5 for fast summaries, Claude Sonnet 5.5 for the Ask Karl agent; Tavily search + extract</div><div class="ar">→</div>
+<div><b>Data</b><br>NWS, USGS, NOAA tides, Caltrans CCTV, PG&amp;E, Census geocoder; Supabase for auth, profiles and logged checks</div>
+</div>
+<p style="margin-top:8px"><b>Speed:</b> every Karl route is cached three ways (in memory, Vercel data cache, CDN edge), so repeat answers come back in about 0.1 s, which matters when everyone in the city asks the same question at once.</p>
+
+<div class="foot"><span>Karl Knows · Build Day submission</span><span>1 / 3</span></div>
+</div>
+
+<div class="page">
+<h2 style="margin-top:0">Built and live today</h2>
+<div class="g3 live">
+<div class="card"><h3>Ask Karl agent</h3>Claude tool loop over Tavily and Karl's tools (incl. USGS quakes + NOAA tides), steps streamed live. Talk to Karl by voice; he answers aloud in your language.</div>
+<div class="card"><h3>Karl's memory</h3>Remembers your past questions, neighbors' questions, area briefings, rumor checks and street history (via Tavily).</div>
+<div class="card"><h3>Live map</h3>You, your people by status, live Caltrans cams, help places and outage counts, with live location and address typeahead.</div>
+<div class="card"><h3>Fog-o-meter</h3>Household readiness ring with score, badges, streak and go-bag, plus a 5-minute flood drill.</div>
+<div class="card"><h3>Right now</h3>Live recent earthquakes (USGS) and next tides (NOAA) on Home, next to the forecast.</div>
+<div class="card"><h3>Neighbors</h3>Neighborhood communities: groups, chat, offers and requests matched by skill, polls, safety check-ins, official alerts auto-posted.</div>
+<div class="card"><h3>Demo mode</h3>No-login demo family (Marina, 2 kids, no car; Mom in the Outer Sunset) with a simulated flash-flood warning.</div>
+<div class="card"><h3>Installable PWA</h3>Home-screen app with an offline shell; SF Golden Hour design in light and dark.</div>
+<div class="card"><h3>Accounts</h3>Landing, guest mode, Supabase sign-in, profile with communities and alert subscriptions.</div>
+</div>
+<h2>How it uses Claude + Tavily</h2>
+<table>
+<tr><th style="width:22%">Feature</th><th>Tavily</th><th>Claude</th><th style="width:22%">Official data</th></tr>
+<tr><td>Address briefing</td><td><b>search</b> SF hazard, shelter and prep pages; <b>extract</b> the best sources</td><td>Writes a personal plan with citations and map pins</td><td>SF geocoder table + Census geocoder</td></tr>
+<tr><td>Live alerts</td><td><b>search</b> news from the last 24 hours</td><td>Severity digest, de-duplicated</td><td>NWS active alerts API</td></tr>
+<tr><td>Rumor vs real</td><td><b>search</b> + <b>extract</b> official and news sources</td><td>Verdict (Confirmed / False / Outdated) with quoted evidence</td><td>City and agency pages</td></tr>
+<tr><td>Flood watch</td><td>—</td><td>Plain-language "what to do today"</td><td>NWS gridpoint forecast (MTR)</td></tr>
+<tr><td>Power watcher</td><td><b>extract</b> PG&amp;E and poweroutage.us</td><td>Summarizes outages near you</td><td>PG&amp;E</td></tr>
+<tr><td>Aftermath navigator</td><td><b>search</b> + <b>extract</b> aid programs</td><td>Matches you to FEMA / SBA / D-SNAP / SF help</td><td>FEMA, SBA, SF.gov</td></tr>
+<tr><td>Ask Karl</td><td>search, extract as agent tools; street history for Karl's memory</td><td>Tool-use loop that also calls Karl's own tools (alerts, flood, power, cams, quakes, tides)</td><td>All of the above + USGS, NOAA</td></tr>
+</table>
+<p style="margin-top:6px;font-size:9pt">Every answer is grounded in fetched sources and links back to them, which is the whole point in an emergency: Karl tells you <i>what's true right now</i> and <i>how it knows</i>.</p>
+
+<h2>Why it matters for SF</h2>
+<div class="grid">
+<div class="card"><h3>Local first</h3>Built on SF-specific data: NWS Monterey office gridpoints, Caltrans District 4 cameras, USGS and NOAA feeds, SF neighborhoods, PG&amp;E and city aid programs.</div>
+<div class="card o"><h3>For the people who need it most</h3>Elders living alone, families without a car, non-English speakers, and anyone whose phone is their only lifeline when the network is slow.</div>
+</div>
+<div class="foot"><span>Karl Knows · Build Day submission</span><span>2 / 3</span></div>
+</div>
+
+<div class="page">
+<h2 style="margin-top:0">Demo script (3 minutes)</h2>
+<ol>
+<li><b>Land.</b> Open <b>karlknows.vercel.app</b> and tap <i>Try demo</i>. We're a Marina family with two kids and no car; Mom lives in the Outer Sunset and uses oxygen.</li>
+<li><b>Prepare.</b> Run an address briefing for <i>Marina District</i>: a personal plan with cited sources and pins on the map. Show flood watch, the "do this today" card, and the Fog-o-meter with its 5-minute flood drill.</li>
+<li><b>Rumor vs real.</b> Check <i>"BART is shut down"</i>. Karl searches, extracts, and gives a verdict with the official quote.</li>
+<li><b>Trigger the storm.</b> Fire the simulated flash-flood warning from the DEMO ribbon. Severity jumps, a notification fires, SOS opens.</li>
+<li><b>Act.</b> Check on Mom (power + risk in the Outer Sunset), look at live Caltrans cams, then ask Karl by voice: <i>"Mom's power is out and she's on oxygen, what do I do?"</i> and watch the agent's tool calls stream in.</li>
+<li><b>Neighbors.</b> Open the neighborhood community: the official alert auto-posted, safety check-ins, and an offer of help matched to a request.</li>
+<li><b>After.</b> Open the aftermath navigator to see which aid programs the family can apply for.</li>
+</ol>
+<h2>Roadmap</h2>
+<table>
+<tr><th style="width:26%">Next</th><th>What it does</th></tr>
+<tr><td>Proactive watcher</td><td>Karl watches alerts, outages and rumors for your people in the background and messages you before you think to ask.</td></tr>
+<tr><td>Karl Coins + drives</td><td>Rewards for readiness and helping neighbors, and community supply drives.</td></tr>
+<tr><td>Landlord mode</td><td>Building-level plans and tenant check-ins for property managers.</td></tr>
+<tr><td>City dashboard</td><td>Anonymized view of what residents are asking and which rumors are spreading, for city emergency teams.</td></tr>
+<tr><td>Claims helper</td><td>Walks you through insurance and FEMA claims with photos, receipts and deadlines.</td></tr>
+<tr><td>More hazards</td><td>Quake drills and plans, heat and smoke, alongside flooding.</td></tr>
+<tr><td>Any city</td><td>Swap SF's data sources for another city's; Tavily covers the long tail of local pages.</td></tr>
+</table>
+
+<h2>Team</h2>
+<table class="team">
+<tr><th>Name</th><th>GitHub</th><th>LinkedIn</th></tr>
+<tr><td>Yokesh Vishwanathan Suresh Kumar</td><td><a href="https://github.com/yokeshvs">github.com/yokeshvs</a></td><td><a href="https://www.linkedin.com/in/yokeshvs/">linkedin.com/in/yokeshvs</a></td></tr>
+<tr><td>Shyam</td><td><a href="https://github.com/shyam-1905">github.com/shyam-1905</a></td><td><a href="https://www.linkedin.com/in/yspr1905/">linkedin.com/in/yspr1905</a></td></tr>
+<tr><td>Uday Chettiar</td><td><a href="https://github.com/udaychettiar">github.com/udaychettiar</a></td><td><a href="https://www.linkedin.com/in/udaychettiar/">linkedin.com/in/udaychettiar</a></td></tr>
+<tr><td>Brian West</td><td><a href="https://github.com/brianw123-cell">github.com/brianw123-cell</a></td><td><a href="https://www.linkedin.com/in/westproductdev/">linkedin.com/in/westproductdev</a></td></tr>
+</table>
+
+<div class="card o" style="margin-top:16px"><h3>Try it</h3>
+App: <b>https://karlknows.vercel.app</b> (tap <i>Try demo</i>, no login needed) · Code: <b>https://github.com/Claude-x-Tavily/KarlKnows</b><br>
+Built in one afternoon with Claude, Tavily, Next.js, Vercel and Supabase.</div>
+<div class="foot"><span>Karl Knows · Prepared before. Helped after.</span><span>3 / 3</span></div>
+</div>
+</body></html>
