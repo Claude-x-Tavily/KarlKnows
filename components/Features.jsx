@@ -1,10 +1,7 @@
 "use client";
+import { api } from "@/lib/client";
 import { useEffect, useState } from "react";
 
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  return r.json();
-}
 const Src = ({ url }) => {
   if (!url) return null;
   try { return <a className="src" href={url} target="_blank" rel="noreferrer">↗ {new URL(url).hostname.replace("www.", "")}</a>; } catch { return null; }
@@ -108,9 +105,9 @@ export function CheckOn({ lang, setPoints }) {
           </div>
           <div className="card">
             <h3>Send {f.name} this</h3>
-            <p style={{ background: "#0e1428", padding: 10, borderRadius: 10 }}>{d.message}</p>
+            <p style={{ background: "var(--fog)", padding: 10, borderRadius: 10 }}>{d.message}</p>
             <div className="row">
-              <a className="go" style={{ textDecoration: "none", padding: "8px 14px", borderRadius: 10, background: "var(--accent)", color: "#1a0d00", fontWeight: 700 }} href={"sms:?&body=" + encodeURIComponent(d.message || "")}>Text it</a>
+              <a className="go" style={{ textDecoration: "none", padding: "8px 14px", borderRadius: 10, background: "var(--ink)", color: "#fff", fontWeight: 700 }} href={"sms:?&body=" + encodeURIComponent(d.message || "")}>Text it</a>
               <button className="tab" onClick={() => navigator.clipboard?.writeText(d.message || "")}>Copy</button>
             </div>
             <h3 style={{ marginTop: 14 }}>Help near them</h3>

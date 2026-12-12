@@ -1,4 +1,4 @@
-import { cachedRoute } from "@/lib/cache";
+import { cachedRoute, getFromBody } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 import { geocode } from "@/lib/geo";
@@ -28,3 +28,4 @@ async function rawPOST(req) {
 }
 
 export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 900, cdnMaxAge: 0 });
+export const GET = getFromBody(POST);
