@@ -117,6 +117,9 @@ footer p{margin:0}
 .city3d-map{position:absolute!important;inset:0;width:100%;height:100%}
 .city3d-vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(231,234,232,.75),transparent 30%)}
 .city3d-fog{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.city3d-fog{transition:opacity .6s}.city3d.flat .city3d-fog{opacity:0}
+.city3d-view{position:absolute;top:12px;right:12px;z-index:5;min-height:44px;padding:10px 16px;border-radius:999px;border:1px solid var(--line-2);background:var(--paper);color:var(--ink);font:700 14px/1 var(--body);cursor:pointer}
+.city3d-view:hover{background:var(--fog)}
 .city3d-fog i{position:absolute;left:-60%;width:220%;height:40%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.75),transparent);filter:blur(20px);animation:roll 26s linear infinite}
 .city3d-fog i:nth-child(1){top:-10%;animation-duration:30s}.city3d-fog i:nth-child(2){top:34%;opacity:.5;animation-duration:42s;animation-direction:reverse}.city3d-fog i:nth-child(3){top:72%;opacity:.8;animation-duration:36s}
 @keyframes roll{from{transform:translateX(-18%)}to{transform:translateX(18%)}}
