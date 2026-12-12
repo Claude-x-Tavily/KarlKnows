@@ -17,6 +17,11 @@ export async function POST(req) {
         body: String(p.body).slice(0, 600), meta: { key: String(p.key).slice(0, 90), severity: ["emergency", "warning", "advisory", "info"].includes(p.severity) ? p.severity : "advisory", source: /^https:\/\//.test(p.source || "") ? p.source : null },
       });
       if (ok) posted++;
+      // Earthquakes etc.: open a "mark yourself safe" check-in once, alongside a newly posted alert.
+      if (ok && p.checkin) await sbInsert("community_messages", {
+        group_id: `${community_id}-announcements`, author_name: "Karl", author_role: "karl", kind: "checkin", pinned: true,
+        body: String(p.checkin).slice(0, 300), meta: { auto: true, key: String(p.key).slice(0, 90) + "-ci", answers: {} },
+      }).catch(() => {});
     }
     return Response.json({ posted });
   } catch (e) {
