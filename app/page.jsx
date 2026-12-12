@@ -3,12 +3,13 @@ import { api } from "@/lib/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
 import Onboarding from "@/components/Onboarding";
+import Landing from "@/components/Landing";
 import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
-import { AccountProvider, AccountButton, useAccount } from "@/components/Account";
+import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
 
 const City3D = dynamic(() => import("@/components/City3D"), { ssr: false });
@@ -217,7 +218,12 @@ function HomeInner() {
   const mode = modeOf(tab);
   const go = (v, t) => { setView(v); if (v !== "home") setTab(t || (modeOf(tab) === v ? tab : MODES[v].tabs[0][0])); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [lang, setLang] = useState("English");
-  const { profile } = useAccount();
+  const acc = useAccount();
+  const { profile } = acc;
+  const [entered, setEntered] = useState(true);
+  const [signIn, setSignIn] = useState(false);
+  useEffect(() => { try { setEntered(!!localStorage.getItem("kk-entered") || !!localStorage.getItem("karl-demo") || !!profile.address || !!profile.neighborhood); } catch {} }, [profile.address, profile.neighborhood]);
+  const enter = (how) => { try { localStorage.setItem("kk-entered", how); } catch {} setEntered(true); window.scrollTo({ top: 0 }); };
   useEffect(() => { if (profile.language) setLang(profile.language); }, [profile.language]);
   const area = profile.neighborhood || profile.address || "";
   const [alerts, setAlerts] = useState(null);
@@ -239,7 +245,7 @@ function HomeInner() {
       <div className="sky" aria-hidden="true"><i className="fogband b1" /><i className="fogband b2" /><i className="fogband b3" /></div>
       <header className="topbar">
         <a className="brand" href="/" onClick={(e) => { e.preventDefault(); go("home"); }}><Logo size={34} /><span className="wordmark">Karl Knows</span></a>
-        <TopNav view={view} go={go} urgent={urgent} />
+        {entered ? <TopNav view={view} go={go} urgent={urgent} /> : <span />}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
@@ -248,9 +254,11 @@ function HomeInner() {
         </div>
       </header>
       <div className="wrap">
-        <AlertWatcher alerts={alerts} />
-        <Onboarding onDone={(to) => to === "people" && go("during", "people")} />
-        {view === "home" && (
+        {signIn && <AccountPanel onClose={() => setSignIn(false)} />}
+        {!entered && <Landing onGuest={() => enter("guest")} onDemo={() => { enter("demo"); enterDemo(); }} onSignIn={() => { enter("signin"); setSignIn(true); }} />}
+        {entered && <AlertWatcher alerts={alerts} />}
+        {entered && <Onboarding onDone={(to) => to === "people" && go("during", "people")} />}
+        {entered && view === "home" && (
           <div className="panel">
             <section className="home">
               <div className="home-text">
@@ -269,7 +277,7 @@ function HomeInner() {
             </div>
           </div>
         )}
-        {view !== "home" && (
+        {entered && view !== "home" && (
           <div className={"view v-" + view}>
             <div className="view-head">
               <h1>{view === "before" ? "Prepare" : "Act"}</h1>
