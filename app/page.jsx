@@ -16,6 +16,7 @@ import { FogOMeter } from "@/components/Readiness";
 import { RightNow } from "@/components/RightNow";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
+import { Via, Playbook, Report, KarlWatch } from "@/components/Tavily";
 import { CommunityProvider, useCommunity } from "@/components/CommunityStore";
 import { Community, NeighborhoodPulse } from "@/components/Community";
 
@@ -84,10 +85,16 @@ function Alerts({ alerts }) {
           </div>
         ))}
       </div>
+      {(alerts.images || []).length > 0 && (
+        <div className="card"><h3>In the news</h3>
+          <div className="cams">{alerts.images.map((im, i) => <img key={i} src={im.url} alt={im.description || "News photo"} loading="lazy" />)}</div>
+        </div>
+      )}
       <div className="card">
         <h3>Official NWS alerts (api.weather.gov)</h3>
         {(alerts.nws || []).length === 0 ? <p className="muted">No active National Weather Service alerts for San Francisco.</p> :
           alerts.nws.map((n, i) => <div key={i} style={{ marginBottom: 10 }}><span className="pill warning">{n.event}</span> {n.headline}</div>)}
+        <Via t={alerts.tavily} />
       </div>
     </div>
   );
@@ -135,6 +142,7 @@ function Prepare({ lang, setPoints, active }) {
             <ul>{(plan.checklist || []).map((c, i) => <li key={i}><label><input type="checkbox" style={{ minWidth: 0, flex: "none" }} /> {c}</label></li>)}</ul>
             <h3 style={{ marginTop: 14 }}>Nearest help</h3>
             <ul>{(plan.places || []).map((p, i) => <li key={i}><b>{p.name}</b> <span className="muted">{p.type}{p.address ? " · " + p.address : ""}</span> <Src url={p.source} /></li>)}{!(plan.places || []).length && <li>No confirmed shelter found nearby. Call 311 for open shelters.</li>}</ul>
+            <Via t={plan.tavily} />
             <h3 style={{ marginTop: 14 }}>Sources</h3>
             <ul>{(plan.sources || []).map((s, i) => <li key={i}><a className="src" href={s.url} target="_blank" rel="noreferrer">{s.title || s.url}</a></li>)}</ul>
           </div>
@@ -158,14 +166,22 @@ function Rumor({ lang }) {
         <input placeholder='Heard something? e.g. "BART is shut down after the quake"' value={claim} onChange={(e) => setClaim(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
         <button className="go" disabled={busy || !claim} onClick={go}>{busy ? "Checking…" : "Rumor or real?"}</button>
       </div>
-      {busy && <Steps steps={["Tavily search: official and news sources from the past week", "Tavily extract: reading the top pages", "Claude: checking dates and comparing to official sources", "Verdict"]} />}
+      {busy && <Steps steps={["Tavily search: the open web, past week", "Tavily search: official domains only (sf.gov, NWS, PG&E…)", "Tavily search: Reddit, X and Nextdoor, to see what people claim", "Tavily extract: reading the top pages", "Claude: checking dates and comparing to official sources", "Verdict"]} />}
       {r?.error && <p>Error: {r.error}</p>}
       {r && !r.error && (
         <div className="card">
           <span className={"pill verdict " + r.verdict}>{r.verdict}</span>
           <p>{r.explanation}</p>
           {r.whatToDo && <p><b>What to do:</b> {r.whatToDo}</p>}
+          {(r.officialSays || r.crowdSays) && (
+            <div className="grid" style={{ margin: "10px 0" }}>
+              <div className="card"><span className="pill confirmed">officials say</span><p>{r.officialSays}</p>{(r.officialLinks || []).map((l, i) => <div key={i}><Src url={l.url} /></div>)}</div>
+              <div className="card"><span className={"pill " + (r.crowdAgrees === false ? "false" : "unverified")}>people online say</span><p>{r.crowdSays}</p>{(r.crowdLinks || []).map((l, i) => <div key={i}><Src url={l.url} /></div>)}
+                <div className="muted">{r.crowdAgrees === false ? "Contradicts the official record." : r.crowdAgrees ? "Matches the official record." : "Social posts are unverified."}</div></div>
+            </div>
+          )}
           {(r.evidence || r.sources || []).map((e, i) => <div key={i} style={{ margin: "6px 0" }}>{e.official && <span className="pill confirmed">official</span>} “{e.quote || e.title}” <Src url={e.url} /></div>)}
+          <Via t={r.tavily} />
         </div>
       )}
       {recent.length > 0 && (
@@ -219,7 +235,7 @@ function Cams() {
 }
 
 const MODES = {
-  before: { label: "Prepare", sub: "Before it hits", tabs: [["flood", "Flood & forecast"], ["prepare", "My plan"], ["map", "Map & cams"], ["rumor", "Rumor check"]] },
+  before: { label: "Prepare", sub: "Before it hits", tabs: [["flood", "Flood & forecast"], ["prepare", "My plan"], ["map", "Map & cams"], ["rumor", "Rumor check"], ["playbook", "SF playbook"], ["report", "Risk report"]] },
   during: { label: "Act", sub: "During and after", tabs: [["alerts", "Alerts & power"], ["people", "My people"], ["aftermath", "Get help"]] },
 };
 const modeOf = (t) => (MODES.during.tabs.some(([k]) => k === t) ? "during" : "before");
@@ -332,6 +348,7 @@ function HomeInner() {
             <RightNow />
             <FogOMeter go={go} />
             <AskKarl setPoints={setPoints} alerts={alerts} />
+            <KarlWatch />
             <div className="next-steps">
               <button className="step-card" onClick={() => go("before")}><b>Prepare</b><span>Flood risk for your block, your go-bag plan, shelters on the map, rumor check.</span><i aria-hidden="true">Start my plan</i></button>
               <button className={"step-card act" + (urgent ? " urgent" : "")} onClick={() => go("during")}><b>Act</b><span>What's happening now, power outages, check on your people, get help.</span><i aria-hidden="true">{urgent ? "Alert active: open" : "Open"}</i></button>
@@ -351,6 +368,8 @@ function HomeInner() {
             {tab === "alerts" && <div style={{ marginBottom: 16 }}><NeighborhoodPulse openCommunity={openCommunity} /></div>}
             {tab === "alerts" && <Alerts alerts={alerts} />}
             {tab === "rumor" && <Rumor lang={lang} />}
+            {tab === "playbook" && <Playbook lang={lang} />}
+            {tab === "report" && <Report lang={lang} />}
             {tab === "aftermath" && <Aftermath lang={lang} />}
             {tab === "flood" && <Flood lang={lang} />}
             {tab === "alerts" && <div style={{ marginTop: 16 }}><Power lang={lang} /></div>}

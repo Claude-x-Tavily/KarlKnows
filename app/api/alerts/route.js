@@ -34,18 +34,20 @@ async function rawGET(req) {
       nwsAlerts(),
       tavilySearch(
         "San Francisco emergency OR outage OR closure OR evacuation OR air quality OR fire OR flood today",
-        { topic: "news", time_range: "day", max_results: 8 }
+        { topic: "news", time_range: "day", max_results: 8, include_images: true, include_image_descriptions: true }
       ),
     ]);
+    const images = (news.images || []).filter((i) => i?.url).slice(0, 4).map((i) => ({ url: i.url, description: i.description || "" }));
+    const tavily = [{ api: "search", what: "news, last 24h, with images", n: (news.results || []).length }];
     const items = (news.results || []).map((r) => ({ title: r.title, url: r.url, content: r.content, date: r.published_date }));
-    if (!hasClaude()) return Response.json({ demo: true, nws, items, digest: news.answer || "" });
+    if (!hasClaude()) return Response.json({ demo: true, nws, items, images, tavily, digest: news.answer || "" });
 
     const sys = `You are Karl, a San Francisco emergency alert desk. Summarize what's happening in SF right now from official NWS alerts and the last 24h of news. Only include items actually about San Francisco or the Bay Area. Be calm and precise.${forYou} ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,
       `NWS ACTIVE ALERTS:\n${JSON.stringify(nws)}\n\nNEWS (last 24h):\n${JSON.stringify(items)}\n\nReturn JSON: {"status":"all-clear|advisory|warning|emergency","headline":"one line","alerts":[{"title":"","severity":"info|advisory|warning|emergency","what":"one sentence","action":"what to do","source":"url"}]${forYou ? ',"forYou":""' : ""}}`
     );
-    return Response.json({ ...out, nws });
+    return Response.json({ ...out, nws, images, tavily });
   } catch (e) {
     console.error(e);
     return Response.json({ error: String(e.message || e) }, { status: 500 });
