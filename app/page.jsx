@@ -17,6 +17,8 @@ import { FogOMeter } from "@/components/Readiness";
 import { RightNow } from "@/components/RightNow";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
+import ThemeToggle, { useTheme } from "@/components/ThemeToggle";
+import { ClaimHelper, ScamCheck } from "@/components/Claim";
 import { Via, Playbook, Report, KarlWatch } from "@/components/Tavily";
 import { CommunityProvider, useCommunity } from "@/components/CommunityStore";
 import { Community, NeighborhoodPulse } from "@/components/Community";
@@ -242,7 +244,7 @@ function Cams() {
 
 const MODES = {
   before: { label: "Prepare", sub: "Before it hits", tabs: [["flood", "Flood & forecast"], ["prepare", "My plan"], ["map", "Map & cams"], ["rumor", "Rumor check"], ["playbook", "SF playbook"], ["report", "Risk report"]] },
-  during: { label: "Act", sub: "During and after", tabs: [["alerts", "Alerts & power"], ["people", "My people"], ["aftermath", "Get help"]] },
+  during: { label: "Act", sub: "During and after", tabs: [["alerts", "Alerts & power"], ["people", "My people"], ["aftermath", "Get help"], ["claim", "Claim helper"], ["scam", "Scam check"]] },
 };
 const modeOf = (t) => (MODES.during.tabs.some(([k]) => k === t) ? "during" : "before");
 
@@ -285,6 +287,7 @@ export default function Home() {
 }
 
 function HomeInner() {
+  const theme = useTheme();
   const [tab, setTab] = useState("flood");
   const [view, setView] = useState("home");
   const mode = modeOf(tab);
@@ -331,6 +334,7 @@ function HomeInner() {
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
+        <ThemeToggle />
         {entered && <AccountButton />}
         </div>
       </header>
@@ -350,7 +354,7 @@ function HomeInner() {
                 <AlertControls area={area} setAlerts={setAlerts} goAct={() => go("during", "alerts")} />
                 <NeighborhoodPulse openCommunity={openCommunity} />
               </div>
-              <City3D status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
+              <City3D key={theme} status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
             </section>
             <ForecastCard lang={lang} onMore={() => go("before", "flood")} />
             <RightNow />
@@ -380,6 +384,8 @@ function HomeInner() {
             {tab === "playbook" && <Playbook lang={lang} />}
             {tab === "report" && <Report lang={lang} />}
             {tab === "aftermath" && <Aftermath lang={lang} />}
+            {tab === "claim" && <ClaimHelper lang={lang} />}
+            {tab === "scam" && <ScamCheck lang={lang} />}
             {tab === "flood" && <Flood lang={lang} />}
             {tab === "alerts" && <div style={{ marginTop: 16 }}><Power lang={lang} /></div>}
             {tab === "people" && <People lang={lang} setPoints={setPoints} />}

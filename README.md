@@ -11,6 +11,8 @@
 - **Risk report**: Tavily Research with a structured `output_schema`, rendered as cards
 - **Karl Watch**: polls Tavily news for your watch terms and sends a browser notification on anything new
 - **Powered by Tavily** trace under answers listing each Tavily call; photos in the news via `include_images`
+- **Claim helper**: sourced checklist of what to capture, deadlines with a live countdown, who to notify, a draft damage notice, and an on-device damage log with photos and a CSV inventory
+- **Scam check**: paste a contractor or "FEMA agent" pitch, get a verdict against CSLB, AG, FTC and FEMA sources
 - Language selector: Claude answers in the chosen language
 
 Env: `TAVILY_API_KEY`, `ANTHROPIC_API_KEY` (server-side only). Without the Anthropic key the API falls back to Tavily answers.
