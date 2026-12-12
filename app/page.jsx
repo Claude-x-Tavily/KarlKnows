@@ -6,6 +6,7 @@ import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 
+const City3D = dynamic(() => import("@/components/City3D"), { ssr: false });
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
 
@@ -167,19 +168,36 @@ function Cams() {
   );
 }
 
-const TABS = [["prepare", "Prepare"], ["flood", "Flood watch"], ["alerts", "Live alerts"], ["power", "Power"], ["rumor", "Rumor or real"], ["people", "My people"], ["checkon", "Check on mom"], ["aftermath", "Get help"], ["map", "Map & cams"], ["offline", "Offline plan"]];
+const MODES = {
+  before: { label: "Prepare", sub: "Before it hits", tabs: [["flood", "Flood watch"], ["prepare", "My address"], ["map", "Maps & cams"], ["rumor", "Rumor or real"], ["offline", "Offline plan"]] },
+  during: { label: "Act", sub: "During and after", tabs: [["alerts", "Live alerts"], ["power", "Power watcher"], ["people", "My people"], ["checkon", "Check on mom"], ["aftermath", "Get help"]] },
+};
+const modeOf = (t) => (MODES.during.tabs.some(([k]) => k === t) ? "during" : "before");
 
-function TabBar({ tab, setTab }) {
+function ModeSwitch({ mode, setMode }) {
+  return (
+    <div className={"modes m-" + mode} role="tablist" aria-label="Before or during an emergency">
+      <span className="mode-ind" />
+      {Object.entries(MODES).map(([k, m]) => (
+        <button key={k} role="tab" aria-selected={mode === k} className={"mode" + (mode === k ? " on" : "")} onClick={() => setMode(k)}>
+          <b>{m.label}</b><small>{m.sub}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TabBar({ tab, setTab, tabs }) {
   const refs = useRef({});
   const [ind, setInd] = useState({ left: 0, width: 0 });
   useLayoutEffect(() => {
     const m = () => { const el = refs.current[tab]; if (el) { setInd({ left: el.offsetLeft, width: el.offsetWidth }); el.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } };
     m(); window.addEventListener("resize", m); return () => window.removeEventListener("resize", m);
-  }, [tab]);
+  }, [tab, tabs]);
   return (
     <nav className="tabs" role="tablist" aria-label="Karl Knows sections">
       <span className="tab-ind" style={{ transform: `translateX(${ind.left}px)`, width: ind.width }} />
-      {TABS.map(([k, l]) => (
+      {tabs.map(([k, l]) => (
         <button key={k} ref={(e) => (refs.current[k] = e)} role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>
       ))}
     </nav>
@@ -188,7 +206,9 @@ function TabBar({ tab, setTab }) {
 
 const HEAD = "Karl knows San Francisco.";
 export default function Home() {
-  const [tab, setTab] = useState("prepare");
+  const [tab, setTab] = useState("flood");
+  const mode = modeOf(tab);
+  const setMode = (m) => setTab(MODES[m].tabs[0][0]);
   const [lang, setLang] = useState("English");
   const [alerts, setAlerts] = useState(null);
   const [points, setPoints] = useState([]);
@@ -205,13 +225,14 @@ export default function Home() {
       </header>
       <div className="wrap">
         <section className="hero">
-          <Logo size={132} className="hero-mark" />
           <h1 className="headline">{HEAD.split(" ").map((w, i) => <span key={i} style={{ animationDelay: `${120 + i * 90}ms` }}>{w} </span>)}</h1>
-          <p className="lede">Your disaster sidekick for the city. Get ready before the next quake, fire or outage, and find real help after. Every answer cites its source.</p>
+          <p className="lede">Your disaster sidekick for the city. Get ready before the next flood, quake or outage, and find real help after. Every answer cites its source.</p>
+          <City3D status={alerts?.status || "advisory"} hotspots={CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name }))} />
         </section>
         <AlertsBanner alerts={alerts} />
         <TapForHelp alerts={alerts} onGoPeople={() => setTab("people")} />
-        <TabBar tab={tab} setTab={setTab} />
+        <ModeSwitch mode={mode} setMode={setMode} />
+        <TabBar tab={tab} setTab={setTab} tabs={MODES[mode].tabs} />
         <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} /></div>
         <div key={tab} className="panel">
           {tab === "alerts" && <Alerts alerts={alerts} />}
