@@ -11,6 +11,7 @@ import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 import { AlertControls, AlertWatcher } from "@/components/DemoAlert";
+import AddressInput from "@/components/AddressInput";
 import { FogOMeter } from "@/components/Readiness";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
@@ -89,27 +90,30 @@ function Alerts({ alerts }) {
   );
 }
 
-function Prepare({ lang, setPoints }) {
+function Prepare({ lang, setPoints, active }) {
   const [addr, setAddr] = useState("");
   const acct = useAccount();
   const home = acct?.profile?.address || acct?.profile?.neighborhood || "";
   useEffect(() => { if (home && !addr) setAddr(home); }, [home]); // eslint-disable-line
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(null);
-  async function go() {
+  const planPts = useRef(null); // other tabs (My people) overwrite the shared map points; restore ours on return
+  useEffect(() => { if (active && planPts.current) setPoints(planPts.current); }, [active]); // eslint-disable-line
+  async function go(override) {
+    const where = (typeof override === "string" && override) || addr || "Mission District";
     setBusy(true); setPlan(null);
-    const p = await api("/api/briefing", { address: addr || "Mission District", lang });
+    const p = await api("/api/briefing", { address: where, lang });
     setPlan(p); setBusy(false);
-    if (!p.error) saveOffline(p, addr || "Mission District");
+    if (!p.error) saveOffline(p, where);
     const pts = [];
-    if (p.home) pts.push({ ...p.home, name: addr || "You", type: "home" });
+    if (p.home) pts.push({ ...p.home, name: where, type: "home" });
     (p.places || []).forEach((pl) => pl.geo && pts.push({ ...pl.geo, name: pl.name, type: pl.type, note: pl.address }));
-    setPoints(pts);
+    planPts.current = pts; setPoints(pts);
   }
   return (
     <div>
       <div className="row" style={{ marginBottom: 12 }}>
-        <input placeholder="Your SF address or neighborhood (e.g. 2400 Mission St, Marina, Sunset)" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
+        <AddressInput value={addr} onChange={setAddr} onPick={(label) => go(label)} onEnter={() => go()} useSaved placeholder="Your SF address or neighborhood (start typing, or use your location)" />
         <button className="go" disabled={busy} onClick={go}>{busy ? "Karl is researching…" : "Build my plan"}</button>
       </div>
       {busy && <Steps steps={["Tavily search: hazard maps for your area", "Tavily search: shelters and cooling centers nearby", "Tavily extract: reading SF72, DEM and USGS pages", "Claude: writing your plan with citations", "Mapping places near you"]} />}
@@ -164,7 +168,7 @@ function Rumor({ lang }) {
       {recent.length > 0 && (
         <div className="card" style={{ marginTop: 14 }}>
           <h3>What SF is asking right now</h3>
-          {recent.map((x) => <div key={x.id} style={{ margin: "6px 0" }}><span className={"pill " + x.verdict}>{x.verdict}</span> {x.claim}</div>)}
+          {recent.filter((x, i, a) => a.findIndex((y) => y.claim.trim().toLowerCase() === x.claim.trim().toLowerCase()) === i).map((x) => <div key={x.id} style={{ margin: "6px 0" }}><span className={"pill " + x.verdict}>{x.verdict}</span> {x.claim}</div>)}
         </div>
       )}
     </div>
@@ -330,7 +334,7 @@ function HomeInner() {
             </div>
             {view === "during" && <TapForHelp alerts={alerts} onGoPeople={() => go("during", "people")} />}
             <TabBar tab={tab} setTab={setTab} tabs={MODES[view].tabs} />
-            <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} /></div>
+            <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} active={tab === "prepare"} /></div>
             <div key={tab} className="panel">
             {tab === "alerts" && <Alerts alerts={alerts} />}
             {tab === "rumor" && <Rumor lang={lang} />}

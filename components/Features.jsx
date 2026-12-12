@@ -121,16 +121,17 @@ export function CheckOn({ lang, setPoints }) {
 
 // Offline: keep the last plan on the device for when the network drops.
 export function saveOffline(plan, address) {
-  try { localStorage.setItem("karl-plan", JSON.stringify({ plan, address, savedAt: new Date().toISOString() })); return true; } catch { return false; }
+  try { localStorage.setItem("karl-plan", JSON.stringify({ plan, address, savedAt: new Date().toISOString() })); window.dispatchEvent(new Event("karl-plan-saved")); return true; } catch { return false; }
 }
 export function OfflinePlan() {
   const [p, setP] = useState(null);
   const [online, setOnline] = useState(true);
   useEffect(() => {
-    try { setP(JSON.parse(localStorage.getItem("karl-plan") || "null")); } catch {}
+    const read = () => { try { setP(JSON.parse(localStorage.getItem("karl-plan") || "null")); } catch {} };
+    read(); window.addEventListener("karl-plan-saved", read);
     const u = () => setOnline(navigator.onLine);
     u(); window.addEventListener("online", u); window.addEventListener("offline", u);
-    return () => { window.removeEventListener("online", u); window.removeEventListener("offline", u); };
+    return () => { window.removeEventListener("online", u); window.removeEventListener("offline", u); window.removeEventListener("karl-plan-saved", read); };
   }, []);
   if (!p) return <p className="muted">No saved plan yet. Build one in Prepare and tap “Save offline”.</p>;
   const pl = p.plan || {};
