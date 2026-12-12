@@ -1,6 +1,5 @@
 /* Karl Knows brand: fog greys, Bay navy ink, one signal color (Golden Gate orange) reserved for alerts. */
 :root{
-  color-scheme:light dark;
   --bg:#F6F1EA;--fog:var(--bg);--surface:#FFFFFF;--paper:var(--surface);--card:var(--surface);
   --ink:#14213D;--text:var(--ink);--slate:#5A6275;--mute:var(--slate);--line:#E5DDD1;--line-2:#D4C9BA;
   --teal:#0F766E;--teal-2:#0B5E58;--on-teal:#FFFFFF;--teal-tint:#E0F0EE;
@@ -13,7 +12,8 @@
   --ease:cubic-bezier(.22,1,.36,1);--r:16px;
   --t1:clamp(39px,5.4vw,61px);--t2:clamp(31px,4vw,39px);--t3:25px;--t4:20px
 }
-@media(prefers-color-scheme:dark){:root{
+:root[data-theme="dark"]{
+  color-scheme:dark;
   --bg:#0B1220;--surface:#131C2E;--ink:#EAE6DF;--slate:#A3ACBD;--line:#243049;--line-2:#34425F;
   --teal:#2DD4BF;--teal-2:#5EEAD4;--on-teal:#042420;--teal-tint:rgba(45,212,191,.12);
   --signal:#FF6B3D;--signal-ink:#FF8A63;--on-signal:#1C0A03;--sun:#F2B453;--sky-blue:#7DB4E6;
@@ -21,7 +21,8 @@
   --ok-tint:rgba(61,190,133,.14);--warn-tint:rgba(242,180,83,.14);--bad-tint:rgba(240,99,99,.15);--info-tint:rgba(125,180,230,.14);
   --ok-ink:#7FDBB0;--warn-ink:#F6CB85;--bad-ink:#F79A9A;--info-ink:#A9CDF0;
   --glass:rgba(19,28,46,.86);--shadow:rgba(0,0,0,.45)
-}}
+}
+:root[data-theme="light"]{color-scheme:light}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;color:var(--ink);background:var(--fog);font:16px/1.55 var(--body)}
@@ -239,17 +240,15 @@ body[data-sky="night"]{--sky:linear-gradient(180deg,#C7D0E4 0%,#DCDDE6 40%,#F6F1
 .pill.medium::before,.pill.warning::before,.pill.partly-true::before{content:"● "}
 .pill.confirmed::before,.pill.low::before{content:"✓ "}
 /* dark mode details */
-@media(prefers-color-scheme:dark){
-  body,body[data-sky]{--sky:linear-gradient(180deg,#14223B 0%,#0B1220 100%)}
-  body[data-sky="dusk"]{--sky:linear-gradient(180deg,#3A2233 0%,#1A1B2E 40%,#0B1220 100%)}
-  body[data-sky="dawn"]{--sky:linear-gradient(180deg,#2B2A44 0%,#141B30 40%,#0B1220 100%)}
-  .kk-logo circle[stroke]{stroke:rgba(255,255,255,.25)}
-  .pin-home{background:var(--ink);box-shadow:0 0 0 4px rgba(234,230,223,.2),0 0 0 2px var(--bg)}
-  .pin-home::after{border-color:var(--ink)}
-  .maplibregl-popup-tip{border-top-color:var(--surface)!important;border-bottom-color:var(--surface)!important}
-  .maplibregl-ctrl-attrib{background:rgba(19,28,46,.8)!important;color:var(--slate)}
-  .leaflet-container{filter:invert(.92) hue-rotate(180deg) brightness(.9)}
-}
+:root[data-theme="dark"] body,:root[data-theme="dark"] body[data-sky]{--sky:linear-gradient(180deg,#14223B 0%,#0B1220 100%)}
+:root[data-theme="dark"] body[data-sky="dusk"]{--sky:linear-gradient(180deg,#3A2233 0%,#1A1B2E 40%,#0B1220 100%)}
+:root[data-theme="dark"] body[data-sky="dawn"]{--sky:linear-gradient(180deg,#2B2A44 0%,#141B30 40%,#0B1220 100%)}
+:root[data-theme="dark"] .kk-logo circle[stroke]{stroke:rgba(255,255,255,.25)}
+:root[data-theme="dark"] .pin-home{background:var(--ink);box-shadow:0 0 0 4px rgba(234,230,223,.2),0 0 0 2px var(--bg)}
+:root[data-theme="dark"] .pin-home::after{border-color:var(--ink)}
+:root[data-theme="dark"] .maplibregl-popup-tip{border-top-color:var(--surface)!important;border-bottom-color:var(--surface)!important}
+:root[data-theme="dark"] .maplibregl-ctrl-attrib{background:rgba(19,28,46,.8)!important;color:var(--slate)}
+:root[data-theme="dark"] .leaflet-container{filter:invert(.92) hue-rotate(180deg) brightness(.9)}
 
 /* selects: one consistent control with a custom chevron in light and dark */
 select{-webkit-appearance:none;appearance:none;cursor:pointer;font-weight:600;line-height:1.2;padding-right:38px!important;text-overflow:ellipsis;white-space:nowrap;
@@ -258,6 +257,7 @@ select{-webkit-appearance:none;appearance:none;cursor:pointer;font-weight:600;li
 select:hover{border-color:var(--ink)}
 select option{background:var(--surface);color:var(--ink)}
 .lang select{min-height:44px;padding:10px 16px}
-@media(prefers-color-scheme:dark){select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23EAE6DF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
+:root[data-theme="dark"] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23EAE6DF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 @media(max-width:720px){.topbar .lang select{max-width:118px;min-height:40px;padding:8px 32px 8px 12px!important;background-position:right 10px center;font-size:15px}}
 @media(max-width:720px){.topbar>span:empty{display:none}}
+.theme-toggle{min-width:40px;justify-content:center;padding:8px 10px!important}

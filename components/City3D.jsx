@@ -38,7 +38,7 @@ export default function City3D({ status = "advisory", hotspots = [], layers = nu
     loadML().then((ml) => {
       if (dead || !el.current) return;
       const small = window.innerWidth < 640;
-      const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const dark = document.documentElement.dataset.theme === "dark";
       const m = new ml.Map({
         container: el.current,
         style: dark ? "https://tiles.openfreemap.org/styles/dark" : "https://tiles.openfreemap.org/styles/positron",

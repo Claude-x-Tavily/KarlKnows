@@ -16,6 +16,7 @@ import { FogOMeter } from "@/components/Readiness";
 import { RightNow } from "@/components/RightNow";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
+import ThemeToggle, { useTheme } from "@/components/ThemeToggle";
 import { ClaimHelper, ScamCheck } from "@/components/Claim";
 import { Via, Playbook, Report, KarlWatch } from "@/components/Tavily";
 import { CommunityProvider, useCommunity } from "@/components/CommunityStore";
@@ -281,6 +282,7 @@ export default function Home() {
 }
 
 function HomeInner() {
+  const theme = useTheme();
   const [tab, setTab] = useState("flood");
   const [view, setView] = useState("home");
   const mode = modeOf(tab);
@@ -325,6 +327,7 @@ function HomeInner() {
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
+        <ThemeToggle />
         <AccountButton />
         </div>
       </header>
@@ -344,7 +347,7 @@ function HomeInner() {
                 <AlertControls area={area} setAlerts={setAlerts} goAct={() => go("during", "alerts")} />
                 <NeighborhoodPulse openCommunity={openCommunity} />
               </div>
-              <City3D status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
+              <City3D key={theme} status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
             </section>
             <ForecastCard lang={lang} onMore={() => go("before", "flood")} />
             <RightNow />
