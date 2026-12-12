@@ -1,5 +1,6 @@
 "use client";
 import ForecastCard from "@/components/ForecastCard";
+import HowKarlWorks from "@/components/HowKarlWorks";
 import { api } from "@/lib/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
@@ -321,6 +322,7 @@ function HomeInner() {
         <a className="brand" href="/" onClick={(e) => { e.preventDefault(); go("home"); }}><Logo size={34} /><span className="wordmark">Karl Knows</span></a>
         {entered ? <TopNav view={view} go={go} urgent={urgent} /> : <span />}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <HowKarlWorks />
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
