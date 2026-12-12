@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { useAccount } from "@/components/Account";
-import { COMMUNITIES, GROUPS, NEIGHBORS, seedMessages, communityFor, matchHelpers } from "@/lib/communitySeed";
+import { COMMUNITIES, GROUPS, BASE_GROUPS, NEIGHBORS, seedMessages, communityFor, matchHelpers } from "@/lib/communitySeed";
 
 // Neighborhood communities: one store, three backends.
 //   demo  – the demo user; everything on this device, seeded, with scripted neighbors who answer back. Never touches Supabase.
@@ -21,11 +21,11 @@ function getSb() {
 
 function freshLocal(demo) {
   return {
-    v: 2, demo,
+    v: 3, demo,
     memberships: demo ? { marina: { role: "admin", muted: false } } : {},
     groupJoined: demo ? ["marina-chestnut", "marina-nert", "marina-parents", "marina-seniors", "marina-3150-fillmore"] : [],
     lastRead: demo ? { "marina-chestnut": new Date(Date.now() - 50 * 60000).toISOString(), "marina-seniors": new Date(Date.now() - 90 * 60000).toISOString() } : {},
-    messages: seedMessages(),
+    messages: demo ? seedMessages() : [],   // real users start empty: no mocked chat outside demo
     created: [],                       // groups made on this device
     mySkills: demo ? ["CPR", "Spanish speaker"] : [], mySupplies: demo ? ["car (5 seats)", "water (10 gal)"] : [],
     myBlock: demo ? "Fillmore & Chestnut" : "",
@@ -84,7 +84,7 @@ export function CommunityProvider({ children, alerts }) {
     if (mode !== "demo" && mode !== "local") return;
     let st;
     try { st = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
-    if (!st || st.v !== 2) st = freshLocal(mode === "demo");
+    if (!st || st.v !== 3) st = freshLocal(mode === "demo");
     setS(st);
     const onStorage = (e) => { if (e.key === KEY && e.newValue) setS(JSON.parse(e.newValue)); };
     window.addEventListener("storage", onStorage);
@@ -140,8 +140,8 @@ export function CommunityProvider({ children, alerts }) {
         neighbors: live.neighbors, mySkills: mine?.skills || [], mySupplies: mine?.supplies || [], myBlock: mine?.block || "" };
     }
     if (!S) return null;
-    return { communities: COMMUNITIES, groups: [...GROUPS, ...(S.created || [])], messages: S.messages, memberships: S.memberships, groupJoined: S.groupJoined, lastRead: S.lastRead,
-      neighbors: NEIGHBORS, mySkills: S.mySkills, mySupplies: S.mySupplies, myBlock: S.myBlock };
+    return { communities: COMMUNITIES, groups: [...(mode === "demo" ? GROUPS : BASE_GROUPS), ...(S.created || [])], messages: S.messages, memberships: S.memberships, groupJoined: S.groupJoined, lastRead: S.lastRead,
+      neighbors: mode === "demo" ? NEIGHBORS : [], mySkills: S.mySkills, mySupplies: S.mySupplies, myBlock: S.myBlock };
   }, [mode, S, live]);
 
   const home = useMemo(() => (data ? communityFor(profile.neighborhood || profile.address, data.communities) : null), [data, profile.neighborhood, profile.address]);
@@ -177,8 +177,9 @@ export function CommunityProvider({ children, alerts }) {
     if (mode === "live") {
       const { error } = await sb.from("community_members").insert({ community_id: cid, user_id: user.id, display_name: myName, skills: data.mySkills, supplies: data.mySupplies, block: data.myBlock || null });
       if (error && !/duplicate/.test(error.message)) return setToast(error.message);
+      await sb.from("group_members").insert({ group_id: cid + "-general", user_id: user.id });
       await loadLive();
-    } else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { role: "member", muted: false } } }));
+    } else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { role: "member", muted: false } }, groupJoined: [...new Set([...s.groupJoined, cid + "-general"])] }));
     setToast("Joined. You'll get this community's announcements and alerts.");
     return annId;
   }
@@ -188,7 +189,7 @@ export function CommunityProvider({ children, alerts }) {
       await sb.from("group_members").delete().eq("user_id", user.id).in("group_id", gids);
       await sb.from("community_members").delete().eq("community_id", cid).eq("user_id", user.id);
       await loadLive();
-    } else upd((s) => { const m = { ...s.memberships }; delete m[cid]; const gids = GROUPS.concat(s.created || []).filter((g) => g.community_id === cid).map((g) => g.id); return { ...s, memberships: m, groupJoined: s.groupJoined.filter((g) => !gids.includes(g)) }; });
+    } else upd((s) => { const m = { ...s.memberships }; delete m[cid]; const gids = (mode === "demo" ? GROUPS : BASE_GROUPS).concat(s.created || []).filter((g) => g.community_id === cid).map((g) => g.id); return { ...s, memberships: m, groupJoined: s.groupJoined.filter((g) => !gids.includes(g)) }; });
   }
   async function joinGroup(gid) {
     if (needAccount()) return;
@@ -206,9 +207,17 @@ export function CommunityProvider({ children, alerts }) {
     else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { ...s.memberships[cid], muted } } }));
   }
   async function createGroup(cid, name, emoji, description) {
-    if (mode === "live") return setToast("New groups are created by admins in Supabase for now.");
     const id = cid + "-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) + "-" + Date.now().toString(36).slice(-4);
-    upd((s) => ({ ...s, created: [...(s.created || []), { id, community_id: cid, kind: "group", name, emoji: emoji || "💬", description, admin_only: false, sort: 90 }], groupJoined: [...s.groupJoined, id] }));
+    const row = { id, community_id: cid, kind: "group", name, emoji: emoji || "💬", description, admin_only: false, sort: 90 };
+    if (mode === "live") {
+      if (needAccount()) return;
+      const { error } = await sb.from("community_groups").insert(row);
+      if (error) { setToast(error.message.includes("row-level") ? "Join the community first to create a group." : error.message); return; }
+      await sb.from("group_members").insert({ group_id: id, user_id: user.id });
+      await loadLive();
+      return id;
+    }
+    upd((s) => ({ ...s, created: [...(s.created || []), row], groupJoined: [...s.groupJoined, id] }));
     addLocal({ group_id: id, author_name: "Karl", author_role: "karl", kind: "system", body: `${myName} created "${name}".` });
     return id;
   }
@@ -312,6 +321,56 @@ export function CommunityProvider({ children, alerts }) {
     fresh.forEach((p) => addLocal({ group_id: gid, author_name: "Karl (official alerts)", author_role: "karl", kind: "alert", body: p.body, meta: { key: p.key, severity: p.severity, source: p.source } }));
     if (mode === "demo" && alerts.demo && !S.scripted?.flood) runFloodScript(c);
   }, [alerts, mode, !!S, !!data, home?.id]); // eslint-disable-line
+
+  // ---------- earthquakes (lib/conditions.js via /api/conditions): M4+ within 24h → Announcements alert + "mark yourself safe" ----------
+  // Drills/simulations can dispatch window event "kk-quake" with {id, mag, place, url, time}; simulated ones stay on this device.
+  const quakeRef = useRef(null);
+  quakeRef.current = (q, simulated) => {
+    if (!data || !q || !(q.mag >= 4)) return;
+    const c = home || (mode === "demo" ? COMMUNITIES[0] : null);
+    if (!c) return;
+    const key = (simulated ? "demo-" : "") + "quake-" + q.id;
+    const when = q.time ? new Date(q.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "just now";
+    const body = `${simulated ? "DRILL · " : ""}M${Number(q.mag).toFixed(1)} earthquake ${q.place || "near San Francisco"} at ${when}. Drop, cover, hold on during aftershocks. Check gas, water and neighbors.`;
+    const ci = `${simulated ? "DRILL · " : ""}M${Number(q.mag).toFixed(1)} earthquake. Are you safe? Tap below so neighbors and NERT know who needs help.`;
+    if (mode === "live") {
+      if (simulated) return;
+      const sent = JSON.parse(sessionStorage.getItem("kk-autopost") || "[]");
+      if (sent.includes(c.id + key)) return;
+      sessionStorage.setItem("kk-autopost", JSON.stringify([...sent, c.id + key]));
+      fetch("/api/community/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ community_id: c.id, posts: [{ key, severity: q.mag >= 5 ? "emergency" : "warning", body, source: q.url, checkin: ci }] }) }).then(() => loadGroup(c.id + "-announcements")).catch(() => {});
+      return;
+    }
+    const gid = c.id + "-announcements";
+    let added = false;
+    setS((s) => {
+      if (!s || s.messages.some((m) => m.group_id === gid && m.meta?.key === key)) return s;
+      added = true;
+      const base = { group_id: gid, user_id: null, reply_to: null, reactions: {}, created_at: now() };
+      return { ...s, messages: [...s.messages,
+        { ...base, id: rid(), author_name: "Karl (official alerts)", author_role: "karl", kind: "alert", body, meta: { key, severity: q.mag >= 5 ? "emergency" : "warning", source: q.url || "https://earthquake.usgs.gov/" }, pinned: false },
+        { ...base, id: rid(), author_name: "Karl", author_role: "karl", kind: "checkin", body: ci, meta: { auto: true, key: key + "-ci", answers: {} }, pinned: true }] };
+    });
+    if (mode === "demo") later(300, () => { if (!added) return; const ans = [["s2", "safe"], ["s3", "safe"], ["s5", "safe"], ["s7", "help"], ["s1", "safe"]];
+      ans.forEach(([id, st], i) => later(2000 + i * 1500, () => upd((s) => { const m = [...s.messages].reverse().find((x) => x.meta?.key === key + "-ci"); const n = nb(id); return m ? { ...s, messages: s.messages.map((x) => (x.id === m.id ? applyAct(x, "checkin", st, n.id, st === "help" ? n.name + " (bookshelf fell, ankle hurt)" : n.name) : x)) } : s; })));
+      say(4000, "marina-chestnut", nb("s2"), "NERT activating. Meet at Marina Middle School yard. Smell gas? Shut off at the meter and get out.");
+      later(6500, () => addLocal({ group_id: "marina-chestnut", author_name: "Grace L.", author_role: "member", user_id: "s7", kind: "request", body: "Bookshelf fell, I hurt my ankle and can't get down the stairs. Need someone with first aid.", meta: { category: "Medical", status: "open" } }));
+    });
+  };
+  useEffect(() => {
+    if (!data || !mode) return;
+    let stop = false;
+    const check = () => fetch("/api/conditions").then((r) => r.json()).then((j) => {
+      if (stop) return;
+      const recent = (j?.quakes?.latest || []).filter((q) => q.mag >= 4 && Date.now() - q.time < 24 * 3600e3);
+      recent.slice(0, 1).forEach((q) => quakeRef.current(q, false));
+    }).catch(() => {});
+    check();
+    const i = setInterval(check, 5 * 60000);
+    const onSim = (e) => quakeRef.current({ id: "sim-" + Date.now(), mag: 5.1, place: "near San Francisco", time: Date.now(), ...(e.detail || {}) }, true);
+    window.addEventListener("kk-quake", onSim);
+    return () => { stop = true; clearInterval(i); window.removeEventListener("kk-quake", onSim); };
+  }, [mode, !!data, home?.id]); // eslint-disable-line
 
   // The demo's big moment: a flood warning lands, Karl opens a safety check-in, neighbors respond and help each other.
   function runFloodScript(c) {

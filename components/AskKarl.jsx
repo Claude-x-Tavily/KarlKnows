@@ -168,11 +168,11 @@ export function AskKarl({ setPoints, alerts }) {
 
   return (
     <div>
-      <div className="card" style={{ borderColor: "var(--accent)" }}>
+      <div className="card" id="ask-karl" style={{ borderColor: "var(--accent)" }}>
         <h3>🧠 Ask Karl <span className="muted" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· an agent that plans, checks live sources, and answers for you</span></h3>
         <ProfileChip />
         <div className="row">
-          {canListen && <button className="tab" onClick={listen} title="Talk to Karl" aria-label="Talk to Karl" style={listening ? { background: "var(--bad)", color: "#fff", borderColor: "var(--bad)", animation: "p 1.2s infinite" } : {}}>{listening ? "● Listening…" : "🎙️"}</button>}
+          {canListen && <button id="ask-mic" className="tab" onClick={listen} title="Talk to Karl" aria-label="Talk to Karl" style={listening ? { background: "var(--bad)", color: "#fff", borderColor: "var(--bad)", animation: "p 1.2s infinite" } : {}}>{listening ? "● Listening…" : "🎙️"}</button>}
           <input placeholder={listening ? "Listening… ask Karl out loud" : "Ask anything, or tap 🎙️ and just talk"} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
           <button className="tab" onClick={toggleTalk} title={talk ? "Karl reads answers aloud" : "Karl stays quiet"} aria-label="Toggle spoken answers">{talk ? "🔊" : "🔈"}</button>
           <button className="go" disabled={busy || !q.trim()} onClick={() => ask()}>{busy ? "Karl is working…" : "Ask Karl"}</button>

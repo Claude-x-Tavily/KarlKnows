@@ -1,5 +1,6 @@
 "use client";
 import ForecastCard from "@/components/ForecastCard";
+import HowKarlWorks from "@/components/HowKarlWorks";
 import { api } from "@/lib/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
@@ -63,9 +64,11 @@ function PowerCard() {
 }
 const Src = ({ url }) => url ? <a className="src" href={url} target="_blank" rel="noreferrer">↗ {new URL(url).hostname.replace("www.", "")}</a> : null;
 
+const NWS_URL = "https://www.weather.gov/mtr/";
+
 function AlertsBanner({ alerts }) {
   if (!alerts) return <div className="banner"><span className="dot" /> <span className="spin">Karl is checking NWS + live news for San Francisco…</span></div>;
-  if (alerts.error) return <div className="banner">Alerts unavailable: {alerts.error}</div>;
+  if (alerts.error) return <div className="banner">Alerts unavailable: {alerts.error} <Src url={NWS_URL} /></div>;
   const st = alerts.status || "advisory";
   return <div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}{alerts.forYou && <><br /><span style={{ opacity: .9 }}>✨ <b>For you:</b> {alerts.forYou}</span></>}</span></div>;
 }
@@ -78,7 +81,8 @@ function Alerts({ alerts }) {
       <PowerCard />
       <div className="card">
         <h3>What's happening in SF now</h3>
-        {list.length === 0 && <p className="muted">No active alerts found.</p>}
+        {alerts.error ? <p className="muted">Alerts are unavailable right now. Check <Src url={NWS_URL} /></p>
+          : list.length === 0 && <p className="muted">{alerts.nwsUnavailable ? "Nothing to list, but official NWS alerts couldn't be checked." : "No active alerts found."}</p>}
         {list.map((a, i) => (
           <div key={i} style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
             <span className={"pill " + a.severity}>{a.severity}</span> <b>{a.title}</b>
@@ -95,7 +99,8 @@ function Alerts({ alerts }) {
       )}
       <div className="card">
         <h3>Official NWS alerts (api.weather.gov)</h3>
-        {(alerts.nws || []).length === 0 ? <p className="muted">No active National Weather Service alerts for San Francisco.</p> :
+        {alerts.error || alerts.nwsUnavailable ? <p><span className="pill unverified">unknown</span> Couldn't check National Weather Service alerts. See <Src url={NWS_URL} /></p> :
+          (alerts.nws || []).length === 0 ? <p className="muted">No active National Weather Service alerts for San Francisco.</p> :
           alerts.nws.map((n, i) => <div key={i} style={{ marginBottom: 10 }}><span className="pill warning">{n.event}</span> {n.headline}</div>)}
         <Via t={alerts.tavily} />
       </div>
@@ -301,7 +306,8 @@ function HomeInner() {
   const [points, setPoints] = useState([]);
   useEffect(() => {
     const qs = new URLSearchParams({ lang, area, needs: profile.needs || "" });
-    api("/api/alerts?" + qs).then(setAlerts).catch((e) => setAlerts({ error: String(e) }));
+    // A simulated (demo) alert stays until the demo ends; real data never overwrites it mid-demo.
+    api("/api/alerts?" + qs).then((a) => setAlerts((prev) => (prev?.demo ? prev : a))).catch((e) => setAlerts((prev) => (prev?.demo ? prev : { error: String(e) })));
   }, [lang, area, profile.needs]);
   // Warm the citywide feeds in the background so their tabs open instantly.
   useEffect(() => {
@@ -324,11 +330,12 @@ function HomeInner() {
         <a className="brand" href="/" onClick={(e) => { e.preventDefault(); go("home"); }}><Logo size={34} /><span className="wordmark">Karl Knows</span></a>
         {entered ? <TopNav view={view} go={go} urgent={urgent} /> : <span />}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <HowKarlWorks />
         <label className="lang"><span className="sr">Language</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
         <ThemeToggle />
-        <AccountButton />
+        {entered && <AccountButton />}
         </div>
       </header>
       <div className="wrap">

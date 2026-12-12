@@ -13,7 +13,7 @@ function loadML() {
 
 const SEV = { emergency: "#C2361B", warning: "#A86A12", advisory: "#C2361B", "all-clear": "#2D7A57" };
 
-const KINDS = { home: "You", person: "Your people", help: "Help nearby", cam: "Live cams", checkin: "Check-ins" };
+const KINDS = { home: "You", person: "Your people", help: "Help nearby", cam: "Live cams", checkin: "Check-ins", quake: "Quakes (7 days)" };
 const esc = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 export default function City3D({ status = "advisory", hotspots = [], layers = null, footer = null }) {
@@ -90,7 +90,7 @@ export default function City3D({ status = "advisory", hotspots = [], layers = nu
       d.type = "button";
       d.className = `pin pin-${l.kind} tone-${l.tone || "none"}`;
       d.setAttribute("aria-label", `${KINDS[l.kind] || ""}: ${l.name}`);
-      d.textContent = l.kind === "person" ? (l.name || "?").trim()[0].toUpperCase() : l.kind === "home" ? "" : l.kind === "help" ? "+" : "";
+      d.textContent = l.kind === "person" ? (l.name || "?").trim()[0].toUpperCase() : l.kind === "home" ? "" : l.kind === "help" ? "+" : l.kind === "quake" ? (l.mag ?? 0).toFixed(1) : "";
       const html = `<div class="pop"><b>${esc(l.name)}</b>${l.status ? `<span class="pill ${esc(String(l.status).toLowerCase())}">${esc(l.status)}</span>` : ""}${l.note ? `<p>${esc(l.note)}</p>` : ""}${l.img ? `<img src="${esc(l.img)}?t=${Date.now()}" alt="${esc(l.name)} live camera" />` : ""}</div>`;
       const pop = new ml.Popup({ offset: 16, closeButton: false, maxWidth: "260px" }).setHTML(html);
       d.addEventListener("click", () => { try { navigator.vibrate?.(8); } catch {} });

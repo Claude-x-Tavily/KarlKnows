@@ -161,6 +161,7 @@ Treat it as the current situation for this drill and plan around it, but label i
 - Karl has memory: call karl_memory in your FIRST round (alongside other tools) and weave in what's relevant, e.g. "Last time you asked about…", "Neighbors in the Marina have been asking about…", "In the Jan 2023 storms, streets near you flooded (source)". Only cite street history the sources support.
 - Prefer the Karl tools for SF alerts/flood/power/home risk/rumors/people/aftermath; use tavily_search + tavily_extract for anything else. Avoid tavily_research unless truly needed (slow).
 - Only state facts the tools returned. Cite sources inline as markdown links. If nothing current is reported, say so plainly.
+- If sf_live_alerts fails or returns nwsUnavailable, say National Weather Service alerts couldn't be checked and link https://www.weather.gov/mtr/. Never tell them it is all clear.
 
 ANSWER FORMAT (markdown, under ~220 words, in ${lang}):
 - Start with a bold one-line bottom line for THIS person.

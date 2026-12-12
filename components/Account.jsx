@@ -1,6 +1,8 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { DemoTour, TourButton } from "@/components/DemoTour";
+import { WalletLine } from "@/components/Drives";
 
 // Login (Supabase magic link) + profile. Profile lives in the user's Supabase auth metadata when signed in,
 // and on this device (localStorage) otherwise, so personalization works even before login.
@@ -33,6 +35,8 @@ export function enterDemo() {
   localStorage.setItem(LKEY, JSON.stringify(DEMO_PROFILE));
   localStorage.setItem("karl-people", JSON.stringify(DEMO_PEOPLE));
   localStorage.setItem(DKEY, "1");
+  localStorage.setItem("karl-tour-step", "0");
+  localStorage.setItem("karl-tour-open", "1");
   location.href = location.pathname;
 }
 export function exitDemo() {
@@ -115,6 +119,7 @@ export function AccountProvider({ children }) {
       openSignIn: () => setSignInOpen(true),
     }}>
       {demo && <DemoRibbon />}
+      {demo && <DemoTour />}
       {signInOpen && <AccountPanel onClose={() => setSignInOpen(false)} />}
       {children}
     </Ctx.Provider>
@@ -123,8 +128,9 @@ export function AccountProvider({ children }) {
 
 function DemoRibbon() {
   return (
-    <div style={{ position: "sticky", top: 0, zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-      <span>🧪 DEMO MODE · simulated user "Alex" in the Marina with 5 people in their circle · nothing here is real or saved to an account</span>
+    <div style={{ position: "relative", zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+      <span>🧪 DEMO MODE · you're "Alex" (Marina) · simulated, nothing is saved</span>
+      <TourButton />
       <button onClick={() => { location.href = location.pathname + "?demo=flood"; }} style={{ background: "#1a1200", color: "#f5c542", border: 0, borderRadius: 999, padding: "4px 12px", fontWeight: 700, cursor: "pointer" }}>🌊 Simulate flood warning</button>
       <button onClick={exitDemo} style={{ background: "transparent", color: "#1a1200", border: "1px solid #1a1200", borderRadius: 999, padding: "3px 10px", fontWeight: 700, cursor: "pointer" }}>Exit demo</button>
     </div>
@@ -173,6 +179,7 @@ export function AccountPanel({ onClose }) {
           <button className="tab" onClick={onClose}>✕</button>
         </div>
         <p className="muted" style={{ marginTop: 6 }}>Karl uses this to personalize every answer and the alerts you see.</p>
+        <WalletLine />
         <div style={{ display: "grid", gap: 8 }}>
           {inp("name", "Your first name")}
           {inp("address", "Home address (e.g. 2400 Mission St)")}
