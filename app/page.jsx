@@ -265,7 +265,7 @@ function HomeInner() {
               </div>
               <City3D status={alerts?.status || "advisory"} hotspots={CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name }))} />
             </section>
-            <AskKarl setPoints={setPoints} />
+            <AskKarl setPoints={setPoints} alerts={alerts} />
             <div className="next-steps">
               <button className="step-card" onClick={() => go("before")}><b>Prepare</b><span>Flood risk for your block, your go-bag plan, shelters on the map, rumor check.</span><i aria-hidden="true">Start my plan</i></button>
               <button className={"step-card act" + (urgent ? " urgent" : "")} onClick={() => go("during")}><b>Act</b><span>What's happening now, power outages, check on your people, get help.</span><i aria-hidden="true">{urgent ? "Alert active: open" : "Open"}</i></button>

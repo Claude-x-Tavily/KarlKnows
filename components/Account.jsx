@@ -9,6 +9,29 @@ const EMPTY = { name: "", address: "", neighborhood: "", language: "English", ne
 const loadLocal = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(LKEY) || "{}") }; } catch { return EMPTY; } };
 const saveLocal = (p) => { try { localStorage.setItem(LKEY, JSON.stringify(p)); } catch {} };
 
+// Demo mode: a no-credentials demo user with a preloaded profile and circle. Real device data is backed up
+// and restored on exit; nothing in demo mode is ever sent to Supabase.
+const DKEY = "karl-demo";
+export const DEMO_PROFILE = { name: "Alex (demo)", address: "3200 Fillmore St", neighborhood: "Marina", language: "English", needs: "2 kids (4 and 7), no car" };
+const DEMO_PEOPLE = [{ id: 1, name: "Mom", phone: "", address: "4200 Judah St, Outer Sunset", needs: "82, on oxygen, speaks Cantonese" }];
+const isDemo = () => { try { return localStorage.getItem(DKEY) === "1"; } catch { return false; } };
+export function enterDemo() {
+  if (isDemo()) return;
+  localStorage.setItem("karl-backup-profile", localStorage.getItem(LKEY) || "");
+  localStorage.setItem("karl-backup-people", localStorage.getItem("karl-people") || "");
+  localStorage.setItem(LKEY, JSON.stringify(DEMO_PROFILE));
+  localStorage.setItem("karl-people", JSON.stringify(DEMO_PEOPLE));
+  localStorage.setItem(DKEY, "1");
+  location.href = location.pathname;
+}
+export function exitDemo() {
+  const back = (k, b) => { const v = localStorage.getItem(b); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); localStorage.removeItem(b); };
+  back(LKEY, "karl-backup-profile");
+  back("karl-people", "karl-backup-people");
+  localStorage.removeItem(DKEY);
+  location.href = location.pathname;
+}
+
 let clientP = null;
 function getClient() {
   if (!clientP) clientP = fetch("/api/config").then((r) => r.json()).then((c) => (c.supabase ? createClient(c.supabase.url, c.supabase.anonKey) : null)).catch(() => null);
@@ -23,9 +46,11 @@ export function AccountProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(EMPTY);
+  const [demo, setDemo] = useState(false);
 
   useEffect(() => {
     setProfile(loadLocal());
+    if (isDemo()) { setDemo(true); setReady(true); return; }
     let sub;
     getClient().then(async (c) => {
       setSb(c); setReady(true);
@@ -48,7 +73,7 @@ export function AccountProvider({ children }) {
 
   async function saveProfile(p) {
     setProfile(p); saveLocal(p);
-    if (sb && user) await sb.auth.updateUser({ data: { profile: p } });
+    if (sb && user && !demo) await sb.auth.updateUser({ data: { profile: p } });
   }
   async function signIn(email) {
     if (!sb) throw new Error("Login isn't configured yet.");
@@ -62,7 +87,23 @@ export function AccountProvider({ children }) {
     if (sb && user && !user.user_metadata?.profile && (profile.address || profile.name)) sb.auth.updateUser({ data: { profile } });
   }, [sb, user]); // eslint-disable-line
 
-  return <Ctx.Provider value={{ ready, enabled: !!sb, user, profile, saveProfile, signIn, signOut }}>{children}</Ctx.Provider>;
+  const demoUser = demo ? { email: "demo@karlknows (simulated)", demo: true } : null;
+  return (
+    <Ctx.Provider value={{ ready, enabled: !!sb, user: demoUser || user, demo, profile, saveProfile, signIn, signOut: demo ? exitDemo : signOut }}>
+      {demo && <DemoRibbon />}
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+function DemoRibbon() {
+  return (
+    <div style={{ position: "sticky", top: 0, zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+      <span>🧪 DEMO MODE · simulated user "Alex" in the Marina, Mom in the Outer Sunset · nothing here is real or saved to an account</span>
+      <button onClick={() => { location.href = location.pathname + "?demo=flood"; }} style={{ background: "#1a1200", color: "#f5c542", border: 0, borderRadius: 999, padding: "4px 12px", fontWeight: 700, cursor: "pointer" }}>🌊 Simulate flood warning</button>
+      <button onClick={exitDemo} style={{ background: "transparent", color: "#1a1200", border: "1px solid #1a1200", borderRadius: 999, padding: "3px 10px", fontWeight: 700, cursor: "pointer" }}>Exit demo</button>
+    </div>
+  );
 }
 
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
@@ -74,8 +115,9 @@ export function AccountButton() {
   const who = a.profile.name || a.user?.email?.split("@")[0];
   return (
     <>
+      {!a.user && <button className="tab" onClick={enterDemo} title="Log in as a demo user, no credentials needed" style={{ background: "var(--warn)", color: "#1a1200", borderColor: "var(--warn)" }}>▶ Try demo</button>}
       <button className="tab" onClick={() => setOpen(true)}>
-        {a.user ? `👤 ${who}` : who ? `👤 ${who} · Sign in` : "👤 Sign in"}
+        {a.demo ? `🧪 ${who}` : a.user ? `👤 ${who}` : who ? `👤 ${who} · Sign in` : "👤 Sign in"}
       </button>
       {open && <AccountPanel onClose={() => setOpen(false)} />}
     </>
@@ -116,7 +158,12 @@ export function AccountPanel({ onClose }) {
         </div>
 
         <div style={{ borderTop: "1px solid var(--line)", marginTop: 14, paddingTop: 12 }}>
-          {a.user ? (
+          {a.demo ? (
+            <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
+              <span>🧪 You're the <b>demo user</b>. Edits stay in this browser and are wiped when you exit.</span>
+              <button className="tab" onClick={exitDemo}>Exit demo</button>
+            </div>
+          ) : a.user ? (
             <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
               <span>Signed in as <b>{a.user.email}</b>. Your profile syncs to every device.</span>
               <button className="tab" onClick={a.signOut}>Sign out</button>
@@ -129,9 +176,10 @@ export function AccountPanel({ onClose }) {
                 <button className="go" disabled={!email} onClick={send}>Email me a link</button>
               </div>
               {msg && <p className="muted">{msg}</p>}
+              <p className="src" style={{ marginTop: 8 }}>Just looking? <a href="#" onClick={(e) => { e.preventDefault(); enterDemo(); }}>Try the demo user</a>, no email needed.</p>
             </>
           ) : (
-            <p className="src">{a.ready ? "Sign-in isn't configured on this deployment yet; your profile is saved on this device." : "Loading…"}</p>
+            <p className="src">{a.ready ? <>Sign-in isn't configured on this deployment yet; your profile is saved on this device. <a href="#" onClick={(e) => { e.preventDefault(); enterDemo(); }}>Try the demo user</a>.</> : "Loading…"}</p>
           )}
         </div>
       </div>
