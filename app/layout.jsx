@@ -1,8 +1,11 @@
 import "./globals.css";
+import RegisterSW from "../components/RegisterSW";
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 export const metadata = {
   title: "Karl Knows — SF disaster sidekick",
   description: "Prepared before. Helped after.",
+  appleWebApp: { capable: true, title: "Karl Knows", statusBarStyle: "black-translucent" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 export default function RootLayout({ children }) {
   return (
@@ -15,7 +18,7 @@ export default function RootLayout({ children }) {
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
       </head>
-      <body>{children}</body>
+      <body>{children}<RegisterSW /></body>
     </html>
   );
 }
