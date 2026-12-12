@@ -28,6 +28,7 @@ ol{list-style:none;margin:0;padding:0}
 .time{font-weight:700;font-variant-numeric:tabular-nums}
 .say{background:var(--say);padding:14px 16px;border-radius:10px;margin:10px 0 0;font-size:19px}
 .do b{display:block}.do ul,.foot ul{margin:6px 0 0;padding-left:20px}li{margin:5px 0}
+.tav{margin:14px 0 0;padding:12px 14px;border:2px solid var(--ink);border-radius:10px;font-size:16px}
 .foot{background:#14213d;color:#f2efe9;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
 dl{margin:0}dt{font-weight:700;margin-top:12px}dt:first-child{margin-top:0}dd{margin:2px 0 0}
 @media(max-width:760px){.step{grid-template-columns:minmax(0,1fr);padding:20px 10px}.foot{grid-template-columns:minmax(0,1fr)}}
@@ -52,18 +53,19 @@ dl{margin:0}dt{font-weight:700;margin-top:12px}dt:first-child{margin-top:0}dd{ma
 <dt>How is this different from Watch Duty or AlertSF?</dt><dd>They send alerts. Karl checks a specific claim and gives you next steps.</dd>
 <dt>What if Claude is wrong?</dt><dd>Karl shows its sources, says "unverified" when it can't find evidence, and is told never to call a place safe.</dd>
 <dt>What's real and what's simulated?</dt><dd>The rumor check and forecast are live. The flood warning is simulated and marked DEMO.</dd>
-<dt>What do Claude and Tavily each do?</dt><dd>Tavily finds live news and official city pages. Claude compares the sources and dates, then decides.</dd></dl></div>
+<dt>Where else do you use Tavily?</dt><dd>Power outages, the address plan, the SF playbook, finding aid after a disaster, and Ask Karl.</dd>
+<dt>What do Claude and Tavily each do?</dt><dd>Tavily searches live news, official sites and social posts, and reads the top pages. Claude compares the sources and dates, then decides.</dd></dl></div>
 </section>
 <script>{
 const S=[
 [0,25,"The problem",["Last month, Pink Onion on 14th Street had two feet of water inside.","When it floods, people see old posts, rumors and a pile of different websites. They need to know two things: is this true right now, and what do I do?"],["Show the home screen. Don't click yet."]],
 [25,40,"What Karl is",["Karl Knows is San Francisco's disaster sidekick. Karl tells you whether a claim is still true, then what to do."],["Go to Prepare, then Rumor check."]],
-[40,90,"Rumor check",["Someone posts that 17th and Folsom is flooded right now. Is it?","Tavily is searching live news and official city pages. Claude is comparing the sources and dates.","It did flood, on November 18. Karl caught that this is old news, and here are the sources."],["Enter: 17th and Folsom is flooded right now","Point to the word \"outdated\" and the November 18 date.","Scroll to the sources."]],
+[40,90,"Rumor check",["Someone posts that 17th and Folsom is flooded right now. Is it?","Tavily runs four searches at once: the open web, recent news, official sources only, and what people are posting. Then it reads the top pages in full.","Claude compares the sources and dates. It did flood, on November 18. So this is old news, and every Tavily call is listed right here."],["Enter: 17th and Folsom is flooded right now","Point to the word \"outdated\" and the November 18 date.","Scroll down and open \"Powered by Tavily\" to show the calls."],"Four searches (open web, 60 days of news, official sites, social posts) and one extract that reads the top 3 pages."],
 [90,140,"The warning",["Now let's say it's really happening. This next part is a simulation.","Karl says what to do first, and helps me check on Mom."],["Tap Simulate flood warning.","Show what to do, then open My people and check on Mom."]],
-[140,165,"Why it matters here",["This is built for San Francisco: our streets, our city sources, our languages."],["Go Home and tap the forecast card.","Show the spots to watch."]],
+[140,165,"Why it matters here",["The forecast is from the National Weather Service. Tavily adds this week's local flood news and sandbag updates, and Claude boils it down.","Built for San Francisco: our streets, our sources, our languages."],["Go Home and tap the forecast card.","Point to the news links and the spots to watch."],"Two live searches: this week's flood news and free sandbags. The weather itself is not from Tavily."],
 [165,180,"Close",["Other apps tell you there's an emergency. Karl tells you what's still true, and what to do next. Karl knows."],["Leave the home screen up for questions."]]];
 const $=i=>document.getElementById(i),f=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
-$("steps").innerHTML=S.map(([a,b,t,w,d])=>`<li class="step"><div class="time">${f(a)} to ${f(b)}</div><div><h3>${t}</h3>${w.map(x=>`<p class="say">"${x}"</p>`).join("")}</div><div class="do"><b>On the laptop</b><ul>${d.map(x=>`<li>${x}</li>`).join("")}</ul></div></li>`).join("");
+$("steps").innerHTML=S.map(([a,b,t,w,d,v])=>`<li class="step"><div class="time">${f(a)} to ${f(b)}</div><div><h3>${t}</h3>${w.map(x=>`<p class="say">"${x}"</p>`).join("")}</div><div class="do"><b>On the laptop</b><ul>${d.map(x=>`<li>${x}</li>`).join("")}</ul>${v?`<p class="tav"><b>Where Tavily is working</b>${v}</p>`:""}</div></li>`).join("");
 $("bar").innerHTML=S.map(([a,b])=>`<i style="flex:${b-a}"></i>`).join("");
 const rows=[...document.querySelectorAll(".step")],bars=[...$("bar").children];
 let base=0,from=0,id=0;
