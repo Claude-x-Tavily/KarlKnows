@@ -272,3 +272,6 @@ select option{background:var(--surface);color:var(--ink)}
 .how-pop p{margin:10px 0 0}
 .how-pop .how-lead{margin:0;font:700 20px/1.25 var(--display)}
 @media(max-width:420px){.loc-label{display:none}}
+.lang{display:inline-flex;align-items:center;gap:8px}
+.lang-lbl{font:600 14px/1 var(--body);color:var(--slate);white-space:nowrap}
+@media(max-width:900px){.lang-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}

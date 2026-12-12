@@ -350,7 +350,7 @@ function HomeInner() {
         {entered ? <TopNav view={view} go={go} urgent={urgent} /> : <span />}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <HowKarlWorks />
-        <label className="lang"><span className="sr">Language</span>
+        <label className="lang" title="Karl writes his answers, briefings and rumor checks in this language"><span className="lang-lbl">Karl answers in</span>
           <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
         </label>
         <ThemeToggle />
