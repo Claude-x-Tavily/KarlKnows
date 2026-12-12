@@ -1,0 +1,25 @@
+import { hasCommunityDb, sbGet, sbInsert, okGroup } from "@/lib/communityDb";
+
+// Auto-post official alerts into a neighborhood community's Announcements (one copy per alert per day, deduped by key).
+export const dynamic = "force-dynamic";
+export async function POST(req) {
+  if (!hasCommunityDb()) return Response.json({ posted: 0, note: "no database" });
+  const { community_id, posts = [] } = await req.json().catch(() => ({}));
+  if (!okGroup(community_id)) return Response.json({ error: "bad community" }, { status: 400 });
+  try {
+    const [c] = await sbGet(`communities?id=eq.${community_id}&select=id`);
+    if (!c) return Response.json({ error: "unknown community" }, { status: 404 });
+    let posted = 0;
+    for (const p of posts.slice(0, 4)) {
+      if (!p?.key || !p?.body || String(p.key).startsWith("demo-")) continue;
+      const ok = await sbInsert("community_messages", {
+        group_id: `${community_id}-announcements`, author_name: "Karl (official alerts)", author_role: "karl", kind: "alert",
+        body: String(p.body).slice(0, 600), meta: { key: String(p.key).slice(0, 90), severity: ["emergency", "warning", "advisory", "info"].includes(p.severity) ? p.severity : "advisory", source: /^https:\/\//.test(p.source || "") ? p.source : null },
+      });
+      if (ok) posted++;
+    }
+    return Response.json({ posted });
+  } catch (e) {
+    return Response.json({ error: String(e.message || e) }, { status: 500 });
+  }
+}

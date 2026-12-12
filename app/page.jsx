@@ -16,6 +16,8 @@ import { FogOMeter } from "@/components/Readiness";
 import { RightNow } from "@/components/RightNow";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
+import { CommunityProvider, useCommunity } from "@/components/CommunityStore";
+import { Community, NeighborhoodPulse } from "@/components/Community";
 
 const City3D = dynamic(() => import("@/components/City3D"), { ssr: false });
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
@@ -222,15 +224,20 @@ const MODES = {
 };
 const modeOf = (t) => (MODES.during.tabs.some(([k]) => k === t) ? "during" : "before");
 
-const VIEWS = [["home", "Home"], ["before", "Prepare"], ["during", "Act"]];
+const VIEWS = [["home", "Home"], ["before", "Prepare"], ["during", "Act"], ["neighbors", "Neighbors"]];
 function TopNav({ view, go, urgent }) {
   return (
     <nav className="topnav" aria-label="Main">
       {VIEWS.map(([k, l]) => (
-        <button key={k} className={"navlink" + (view === k ? " on" : "") + (k === "during" && urgent ? " urgent" : "")} aria-current={view === k ? "page" : undefined} onClick={() => go(k)}>{l}</button>
+        <button key={k} className={"navlink" + (view === k ? " on" : "") + (k === "during" && urgent ? " urgent" : "")} aria-current={view === k ? "page" : undefined} onClick={() => go(k)}>{l}{k === "neighbors" && <NavUnread />}</button>
       ))}
     </nav>
   );
+}
+
+function NavUnread() {
+  const c = useCommunity();
+  return c?.totalUnread > 0 ? <span className="cm-badge">{c.totalUnread}</span> : null;
 }
 
 function TabBar({ tab, setTab, tabs }) {
@@ -259,7 +266,8 @@ function HomeInner() {
   const [tab, setTab] = useState("flood");
   const [view, setView] = useState("home");
   const mode = modeOf(tab);
-  const go = (v, t) => { setView(v); if (v !== "home") setTab(t || (modeOf(tab) === v ? tab : MODES[v].tabs[0][0])); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const [openGroup, setOpenGroup] = useState(null);
+  const go = (v, t) => { setView(v); if (v === "neighbors") { window.scrollTo({ top: 0, behavior: "smooth" }); return; } if (v !== "home") setTab(t || (modeOf(tab) === v ? tab : MODES[v].tabs[0][0])); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [lang, setLang] = useState("English");
   const acc = useAccount();
   const { profile } = acc;
@@ -288,8 +296,9 @@ function HomeInner() {
   }, []);
   const urgent = alerts?.status === "emergency" || alerts?.status === "warning";
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
+  const openCommunity = (gid) => { setOpenGroup(gid); setView("neighbors"); window.scrollTo({ top: 0, behavior: "smooth" }); };
   return (
-    <>
+    <CommunityProvider alerts={alerts}>
       <div className="sky" aria-hidden="true"><i className="fogband b1" /><i className="fogband b2" /><i className="fogband b3" /></div>
       <header className="topbar">
         <a className="brand" href="/" onClick={(e) => { e.preventDefault(); go("home"); }}><Logo size={34} /><span className="wordmark">Karl Knows</span></a>
@@ -315,6 +324,7 @@ function HomeInner() {
                 <AlertsBanner alerts={alerts} />
                 <TapForHelp alerts={alerts} onGoPeople={() => go("during", "people")} />
                 <AlertControls area={area} setAlerts={setAlerts} goAct={() => go("during", "alerts")} />
+                <NeighborhoodPulse openCommunity={openCommunity} />
               </div>
               <City3D status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
             </section>
@@ -338,6 +348,7 @@ function HomeInner() {
             <TabBar tab={tab} setTab={setTab} tabs={MODES[view].tabs} />
             <div style={{ display: tab === "prepare" ? "block" : "none" }} className="panel"><Prepare lang={lang} setPoints={setPoints} active={tab === "prepare"} /></div>
             <div key={tab} className="panel">
+            {tab === "alerts" && <div style={{ marginBottom: 16 }}><NeighborhoodPulse openCommunity={openCommunity} /></div>}
             {tab === "alerts" && <Alerts alerts={alerts} />}
             {tab === "rumor" && <Rumor lang={lang} />}
             {tab === "aftermath" && <Aftermath lang={lang} />}
@@ -357,8 +368,14 @@ function HomeInner() {
             {view === "before" && <button className="go next" onClick={() => go("during")}>Next: what to do when it hits</button>}
           </div>
         )}
+        {entered && view === "neighbors" && (
+          <div className="view panel">
+            <div className="view-head"><h1>Neighbors</h1><p className="muted">Your neighborhood, your block, your building. Alerts, check-ins and neighbors helping neighbors.</p></div>
+            <div style={{ marginTop: 16 }}><Community openGroupId={openGroup} setPoints={setPoints} /></div>
+          </div>
+        )}
         <footer><Logo size={28} animated={false} /><p>Every claim is cited. Built with Claude and Tavily. Not a replacement for 911 or official alerts: sign up for <a href="https://www.sf72.org/alertsf">AlertSF</a>.</p></footer>
       </div>
-    </>
+    </CommunityProvider>
   );
 }
