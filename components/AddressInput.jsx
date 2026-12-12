@@ -69,14 +69,14 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
     <div style={{ position: "relative", flex: 1, minWidth: "min(100%,240px)" }}>
       <div className="row" style={{ flexWrap: "nowrap" }}>
         <input
-          style={{ width: "100%" }} value={value} placeholder={placeholder} autoComplete="street-address"
+          style={{ width: "100%", minWidth: 0 }} value={value} placeholder={placeholder} autoComplete="street-address"
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => items.length && setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={(e) => { if (e.key === "Enter") { setOpen(false); onEnter?.(); } if (e.key === "Escape") setOpen(false); }}
         />
         <button type="button" className="go" disabled={locating} onClick={locate} title="Use my current location" aria-label="Use my current location" style={{ flex: "none" }}>
-          {locating ? "Locating…" : "📍 My location"}
+          {locating ? "Locating…" : <>📍<span className="loc-label"> My location</span></>}
         </button>
       </div>
       {open && items.length > 0 && (
