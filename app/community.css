@@ -1,7 +1,7 @@
 /* Neighbors, chats, drives. Colours come from theme variables only, so dark theme works. */
 .center{text-align:center}
 .cm-wrap{position:relative}
-.cm-wrap>.note{margin:0 0 var(--s3)}
+.cm-wrap>.note{margin:0 0 var(--s3);max-width:none}
 .cm{display:grid;grid-template-columns:340px minmax(0,1fr);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface);color:var(--ink);height:min(calc(100dvh - var(--header-h) - 48px),760px);min-height:480px}
 .cm-side{overflow:auto;border-right:1px solid var(--line);padding:var(--s3)}
 .cm-main{display:flex;min-width:0;min-height:0}

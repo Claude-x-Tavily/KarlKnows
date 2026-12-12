@@ -151,8 +151,11 @@ a.src:hover{color:var(--ink)}
 .dlg-head h2{margin:0}
 .dlg-body{overflow:auto;padding:var(--s3) var(--s4) var(--s4)}
 .dlg-foot{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--s2);padding:var(--s3) var(--s4);border-top:1px solid var(--line)}
-.dlg-back.sheet{place-items:end center;padding:0}
-.dlg-back.sheet .dlg{width:min(560px,100%);max-height:88dvh;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:rise .25s var(--ease)}
+/* Bottom sheets on phones only; on wider screens they are centred like any dialog, so the whole list is visibly there. */
+@media(max-width:759px){
+  .dlg-back.sheet{place-items:end center;padding:0}
+  .dlg-back.sheet .dlg{width:min(560px,100%);max-height:88dvh;border-radius:var(--r) var(--r) 0 0;padding-bottom:env(safe-area-inset-bottom);animation:rise .25s var(--ease)}
+}
 .toast{position:fixed;z-index:1100;width:max-content;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--s4));max-width:min(440px,calc(100vw - 32px));padding:var(--s3) var(--s4);border-radius:var(--r);background:var(--ink);color:var(--bg);box-shadow:var(--lift);font-weight:700}
 
 /* logo fog animation */

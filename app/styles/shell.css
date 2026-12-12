@@ -66,9 +66,17 @@
 .back{margin-left:calc(-1 * var(--s3))}
 .tool{padding-top:var(--s2)}
 .tool[hidden]{display:none}
-.view,.tool,.next-link{max-width:760px}
-.view.stack{max-width:none}
-.next-link{margin-top:var(--s5)}
+/* One tool at a time: a centred reading column. */
+.view.narrow,.view.overview,.tool{max-width:760px;margin-inline:auto}
+.next-link{max-width:760px;margin:var(--s5) auto 0}
+/* Prepare and Act overviews fill the page on wide screens, like Home: status on the left, tools on the right. */
+@media(min-width:900px){
+  .view.overview{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--s5);align-items:start}
+  .view.overview>h1,.view.overview>p{grid-column:1/-1}
+  .view.overview>p{margin-bottom:var(--s4)}
+  .view.overview>.view-top{margin:0}
+  .view.overview .fog{margin-top:0}
+}
 .map-page .city3d{height:min(68dvh,640px);min-height:360px}
 
 footer{display:flex;align-items:flex-start;justify-content:center;gap:var(--s3);margin:var(--s6) auto 0;max-width:640px;color:var(--slate);font-size:var(--fs-s)}
