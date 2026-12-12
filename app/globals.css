@@ -162,3 +162,4 @@ footer p{margin:0}
 .land-mode li{margin:8px 0}
 .land-sources{max-width:62ch;margin:28px auto 0;text-align:center;color:var(--slate)}
 @media(max-width:640px){.land-modes{grid-template-columns:1fr}.land-cta .go,.land-cta .ghost{flex:1}}
+.ghost.geo{width:100%;margin-top:12px}
