@@ -7,6 +7,7 @@ const ICON = {
   tavily_search: "🔎", tavily_extract: "📄", tavily_research: "🧠", sf_live_alerts: "🚨", flood_outlook: "🌊",
   power_outages: "⚡", home_risk_briefing: "🧭", check_rumor: "🕵️", check_on_person: "💛", aftermath_help: "🤝",
 };
+const SUGGEST_ALERT = ["A flash flood warning just came in. What do I do right now?", "Is Mom safe? What should I tell her?"];
 const SUGGEST = [
   "Is there anything I should worry about at home today?",
   "A storm is coming this weekend. What should I do?",
@@ -69,7 +70,7 @@ export function ProfileChip() {
   );
 }
 
-export function AskKarl({ setPoints }) {
+export function AskKarl({ setPoints, alerts }) {
   const a = useAccount();
   const [people] = usePeople();
   const [q, setQ] = useState("");
@@ -88,7 +89,7 @@ export function AskKarl({ setPoints }) {
     try {
       const res = await fetch("/api/ask", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, history, profile: a?.profile || {}, people: people.map(({ name, address, needs }) => ({ name, address, needs })) }),
+        body: JSON.stringify({ question: text, history, profile: a?.profile || {}, people: people.map(({ name, address, needs }) => ({ name, address, needs })), simulatedAlert: alerts?.demo ? { headline: alerts.headline, alerts: alerts.alerts } : null }),
       });
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -131,7 +132,7 @@ export function AskKarl({ setPoints }) {
         </div>
         {turns.length === 0 && (
           <div className="row" style={{ marginTop: 10 }}>
-            {SUGGEST.map((s) => <button key={s} className="tab" style={{ fontWeight: 400, fontSize: 13 }} onClick={() => ask(s)}>{s}</button>)}
+            {(alerts?.demo ? SUGGEST_ALERT : SUGGEST).map((s) => <button key={s} className="tab" style={{ fontWeight: 400, fontSize: 13 }} onClick={() => ask(s)}>{s}</button>)}
           </div>
         )}
       </div>
