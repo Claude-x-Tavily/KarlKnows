@@ -1,9 +1,10 @@
+import { cachedRoute } from "@/lib/cache";
 import { tavilyResearch, searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
 export const maxDuration = 60;
 
-export async function POST(req) {
+async function rawPOST(req) {
   const { situation, lang } = await req.json();
   try {
     const { search, extracted } = await searchAndExtract(
@@ -23,3 +24,5 @@ export async function POST(req) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 3600, cdnMaxAge: 0 });

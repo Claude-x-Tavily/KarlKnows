@@ -1,10 +1,11 @@
+import { cachedRoute } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 import { geocode } from "@/lib/geo";
 
 export const maxDuration = 60;
 
-export async function POST(req) {
+async function rawPOST(req) {
   const { name, address, needs, lang } = await req.json();
   try {
     const [web, home] = await Promise.all([
@@ -25,3 +26,5 @@ export async function POST(req) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 900, cdnMaxAge: 0 });

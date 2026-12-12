@@ -1,3 +1,4 @@
+import { cachedRoute } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { factsBlock } from "@/lib/sfFacts";
 import { dbInsert } from "@/lib/db";
@@ -5,7 +6,7 @@ import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
 export const maxDuration = 60;
 
-export async function POST(req) {
+async function rawPOST(req) {
   const { claim, lang } = await req.json();
   try {
     const { search, extracted } = await searchAndExtract(
@@ -27,3 +28,5 @@ export async function POST(req) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 600, cdnMaxAge: 0 });

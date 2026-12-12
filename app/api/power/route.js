@@ -1,9 +1,10 @@
+import { cachedRoute } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
 export const maxDuration = 60;
 
-export async function GET(req) {
+async function rawGET(req) {
   const url = new URL(req.url);
   const lang = url.searchParams.get("lang") || "English";
   const area = url.searchParams.get("area") || "";
@@ -23,3 +24,5 @@ export async function GET(req) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
 }
+
+export const GET = cachedRoute(rawGET, { method: "GET", ttl: 600, cdnMaxAge: 300 });

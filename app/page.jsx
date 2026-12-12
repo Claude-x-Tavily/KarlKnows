@@ -203,7 +203,7 @@ function TabBar({ tab, setTab, tabs }) {
     <nav className="tabs" role="tablist" aria-label="Karl Knows sections">
       <span className="tab-ind" style={{ transform: `translateX(${ind.left}px)`, width: ind.width }} />
       {tabs.map(([k, l]) => (
-        <button key={k} ref={(e) => (refs.current[k] = e)} role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " on" : "")} onClick={() => setTab(k)}>{l}</button>
+        <button key={k} ref={(e) => (refs.current[k] = e)} role="tab" aria-selected={tab === k} className={"tab" + (tab === k ? " on" : "")} onClick={() => { setTab(k); setTimeout(() => document.querySelector(".tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }}>{l}</button>
       ))}
     </nav>
   );
@@ -228,6 +228,12 @@ function HomeInner() {
     const qs = new URLSearchParams({ lang, area, needs: profile.needs || "" });
     api("/api/alerts?" + qs).then(setAlerts).catch((e) => setAlerts({ error: String(e) }));
   }, [lang, area, profile.needs]);
+  // Warm the citywide feeds in the background so their tabs open instantly.
+  useEffect(() => {
+    const l = encodeURIComponent(lang);
+    fetch(`/api/flood?lang=${l}`).catch(() => {});
+    fetch(`/api/power?lang=${l}&area=`).catch(() => {});
+  }, [lang]);
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
   return (
     <>
