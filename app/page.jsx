@@ -15,6 +15,7 @@ import AddressInput from "@/components/AddressInput";
 import { FogOMeter } from "@/components/Readiness";
 import { AccountProvider, AccountButton, AccountPanel, useAccount, enterDemo } from "@/components/Account";
 import { AskKarl } from "@/components/AskKarl";
+import { ClaimHelper, ScamCheck } from "@/components/Claim";
 import { Via, Playbook, Report, KarlWatch } from "@/components/Tavily";
 
 const City3D = dynamic(() => import("@/components/City3D"), { ssr: false });
@@ -233,7 +234,7 @@ function Cams() {
 
 const MODES = {
   before: { label: "Prepare", sub: "Before it hits", tabs: [["flood", "Flood & forecast"], ["prepare", "My plan"], ["map", "Map & cams"], ["rumor", "Rumor check"], ["playbook", "SF playbook"], ["report", "Risk report"]] },
-  during: { label: "Act", sub: "During and after", tabs: [["alerts", "Alerts & power"], ["people", "My people"], ["aftermath", "Get help"]] },
+  during: { label: "Act", sub: "During and after", tabs: [["alerts", "Alerts & power"], ["people", "My people"], ["aftermath", "Get help"], ["claim", "Claim helper"], ["scam", "Scam check"]] },
 };
 const modeOf = (t) => (MODES.during.tabs.some(([k]) => k === t) ? "during" : "before");
 
@@ -358,6 +359,8 @@ function HomeInner() {
             {tab === "playbook" && <Playbook lang={lang} />}
             {tab === "report" && <Report lang={lang} />}
             {tab === "aftermath" && <Aftermath lang={lang} />}
+            {tab === "claim" && <ClaimHelper lang={lang} />}
+            {tab === "scam" && <ScamCheck lang={lang} />}
             {tab === "flood" && <Flood lang={lang} />}
             {tab === "alerts" && <div style={{ marginTop: 16 }}><Power lang={lang} /></div>}
             {tab === "people" && <People lang={lang} setPoints={setPoints} />}
