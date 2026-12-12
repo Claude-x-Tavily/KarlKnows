@@ -1,7 +1,8 @@
-import { suggest, reverse } from "@/lib/geo";
+import { geocode, suggest, reverse } from "@/lib/geo";
 
-// GET /api/geo?q=2400 mis       -> { suggestions: [{label, lat, lng, kind}] }
-// GET /api/geo?lat=..&lng=..    -> { place: {label, lat, lng} } or { outside: true }
+// GET /api/geo?q=Marina            -> {lat, lng, ...} single best match for map pins (edge-cached a day)
+// GET /api/geo?suggest=2400 mis    -> { suggestions: [{label, lat, lng, kind}] } typeahead
+// GET /api/geo?lat=..&lng=..       -> { place: {label, lat, lng} } or { outside: true }
 export async function GET(req) {
   const p = new URL(req.url).searchParams;
   if (p.has("lat") && p.has("lng")) {
@@ -10,7 +11,11 @@ export async function GET(req) {
     const place = await reverse(lat, lng);
     return Response.json(place ? { place } : { outside: true });
   }
-  const q = (p.get("q") || "").trim().slice(0, 100);
-  if (q.length < 2) return Response.json({ suggestions: [] });
-  return Response.json({ suggestions: await suggest(q) });
+  if (p.has("suggest")) {
+    const q = (p.get("suggest") || "").trim().slice(0, 100);
+    if (q.length < 2) return Response.json({ suggestions: [] });
+    return Response.json({ suggestions: await suggest(q) });
+  }
+  const g = await geocode((p.get("q") || "").slice(0, 200));
+  return Response.json(g || {}, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } });
 }

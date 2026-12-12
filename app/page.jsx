@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
 import Onboarding from "@/components/Onboarding";
 import Landing from "@/components/Landing";
+import { useLiveLayers } from "@/lib/useLiveLayers";
 import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
 import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
@@ -277,6 +278,11 @@ function HomeInner() {
     fetch(`/api/flood?lang=${l}`).catch(() => {});
     fetch(`/api/power?lang=${l}&area=`).catch(() => {});
   }, [lang]);
+  const live = useLiveLayers({ profile, points });
+  useEffect(() => {
+    const set = () => { const h = new Date().getHours(); document.body.dataset.sky = h < 5 ? "night" : h < 8 ? "dawn" : h < 17 ? "day" : h < 20 ? "dusk" : "night"; };
+    set(); const t = setInterval(set, 600000); return () => clearInterval(t);
+  }, []);
   const urgent = alerts?.status === "emergency" || alerts?.status === "warning";
   const camPts = CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: "📹 " + c.name, type: "alert", note: "Caltrans live cam" }));
   return (
@@ -307,7 +313,7 @@ function HomeInner() {
                 <TapForHelp alerts={alerts} onGoPeople={() => go("during", "people")} />
                 <AlertControls area={area} setAlerts={setAlerts} goAct={() => go("during", "alerts")} />
               </div>
-              <City3D status={alerts?.status || "advisory"} hotspots={CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name }))} />
+              <City3D status={alerts?.status || "advisory"} layers={live.layers} footer={live.outText} />
             </section>
             <ForecastCard lang={lang} onMore={() => go("before", "flood")} />
             <FogOMeter go={go} />

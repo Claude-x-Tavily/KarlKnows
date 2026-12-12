@@ -19,7 +19,7 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
     // ponytail: 350ms debounce keeps us under Nominatim's 1 req/s policy for one user
     const t = setTimeout(async () => {
       try {
-        const j = await (await fetch("/api/geo?q=" + encodeURIComponent(value))).json();
+        const j = await (await fetch("/api/geo?suggest=" + encodeURIComponent(value))).json();
         setItems(j.suggestions || []); setOpen(true);
       } catch { setItems([]); }
     }, 350);
