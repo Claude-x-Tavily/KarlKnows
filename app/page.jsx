@@ -1,4 +1,5 @@
 "use client";
+import ForecastCard from "@/components/ForecastCard";
 import { api } from "@/lib/client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
@@ -127,7 +128,7 @@ function Prepare({ lang, setPoints }) {
             <h3>Go-bag checklist</h3>
             <ul>{(plan.checklist || []).map((c, i) => <li key={i}><label><input type="checkbox" style={{ minWidth: 0, flex: "none" }} /> {c}</label></li>)}</ul>
             <h3 style={{ marginTop: 14 }}>Nearest help</h3>
-            <ul>{(plan.places || []).map((p, i) => <li key={i}><b>{p.name}</b> <span className="muted">{p.type}{p.address ? " · " + p.address : ""}</span> <Src url={p.source} /></li>)}</ul>
+            <ul>{(plan.places || []).map((p, i) => <li key={i}><b>{p.name}</b> <span className="muted">{p.type}{p.address ? " · " + p.address : ""}</span> <Src url={p.source} /></li>)}{!(plan.places || []).length && <li>No confirmed shelter found nearby. Call 311 for open shelters.</li>}</ul>
             <h3 style={{ marginTop: 14 }}>Sources</h3>
             <ul>{(plan.sources || []).map((s, i) => <li key={i}><a className="src" href={s.url} target="_blank" rel="noreferrer">{s.title || s.url}</a></li>)}</ul>
           </div>
@@ -308,6 +309,7 @@ function HomeInner() {
               </div>
               <City3D status={alerts?.status || "advisory"} hotspots={CAMS.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name }))} />
             </section>
+            <ForecastCard lang={lang} onMore={() => go("before", "flood")} />
             <FogOMeter go={go} />
             <AskKarl setPoints={setPoints} alerts={alerts} />
             <div className="next-steps">
