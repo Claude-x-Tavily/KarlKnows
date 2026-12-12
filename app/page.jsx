@@ -342,7 +342,7 @@ function HomeInner() {
           )}
 
           {section && (
-            <div className="view panel">
+            <div className={"view panel " + (current ? "narrow" : "overview")}>
               {current && <button type="button" className="btn quiet back" onClick={() => go(view)}><Icon name="back" />{section.title}</button>}
               <h1>{current ? current.title : section.title}</h1>
               {!current && <p className="muted">{section.lede}</p>}
