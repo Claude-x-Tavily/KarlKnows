@@ -20,6 +20,7 @@ import { ClaimHelper, ScamCheck } from "@/components/Claim";
 import { Via, Playbook, Report, KarlWatch } from "@/components/Tavily";
 import { CommunityProvider, useCommunity } from "@/components/CommunityStore";
 import { Community, NeighborhoodPulse } from "@/components/Community";
+import AirHeat from "@/components/AirHeat";
 
 const City3D = dynamic(() => import("@/components/City3D"), { ssr: false });
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
@@ -354,6 +355,7 @@ function HomeInner() {
               <button className="step-card" onClick={() => go("before")}><b>Prepare</b><span>Flood risk for your block, your go-bag plan, shelters on the map, rumor check.</span><i aria-hidden="true">Start my plan</i></button>
               <button className={"step-card act" + (urgent ? " urgent" : "")} onClick={() => go("during")}><b>Act</b><span>What's happening now, power outages, check on your people, get help.</span><i aria-hidden="true">{urgent ? "Alert active: open" : "Open"}</i></button>
             </div>
+            <AirHeat />
           </div>
         )}
         {entered && (view === "before" || view === "during") && (
