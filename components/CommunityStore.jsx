@@ -2,22 +2,37 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { useAccount } from "@/components/Account";
+import { Toast } from "@/components/ui";
+import { api } from "@/lib/client";
 import { COMMUNITIES, GROUPS, BASE_GROUPS, NEIGHBORS, seedMessages, communityFor, matchHelpers } from "@/lib/communitySeed";
 
 // Neighborhood communities: one store, three backends.
 //   demo  – the demo user; everything on this device, seeded, with scripted neighbors who answer back. Never touches Supabase.
 //   live  – Supabase tables + Realtime (after supabase/migrations/20261212_communities.sql is run). Signed-out people can browse.
-//   local – fallback when the tables aren't there yet: same UI, saved on this device only (clearly labelled).
+//   local – fallback when the tables aren't there yet (or can't be reached): same UI, saved on this device only (clearly labelled).
 const Ctx = createContext(null);
 export const useCommunity = () => useContext(Ctx);
 const now = () => new Date().toISOString();
 const rid = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+// Every database request gives up after 20s, so nothing waits forever on a dead network.
+const timedFetch = (url, opts = {}) => {
+  if (opts.signal) return fetch(url, opts);
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20000);
+  return fetch(url, { ...opts, signal: stop.signal }).finally(() => clearTimeout(timer));
+};
+
 let sbP = null;
 function getSb() {
-  if (!sbP) sbP = fetch("/api/config").then((r) => r.json()).then((c) => (c.supabase ? createClient(c.supabase.url, c.supabase.anonKey) : null)).catch(() => null);
+  if (!sbP) sbP = api("/api/config", undefined, { timeout: 10000 }).then((c) => {
+    if (c.error) { sbP = null; return null; } // try again next time
+    return c.supabase ? createClient(c.supabase.url, c.supabase.anonKey, { global: { fetch: timedFetch } }) : null;
+  }).catch(() => null);
   return sbP;
 }
+
+const FAILED = "That didn't go through. Check your connection and try again.";
 
 function freshLocal(demo) {
   return {
@@ -62,6 +77,8 @@ export function CommunityProvider({ children, alerts }) {
   const [live, setLive] = useState({ communities: [], groups: [], members: [], neighbors: [], messages: [], groupJoined: [], lastRead: {} });
   const [typing, setTyping] = useState({});       // {groupId: "Rosa M."}
   const [toast, setToast] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [groupError, setGroupError] = useState({}); // {groupId: true} when its messages couldn't be loaded
   const timers = useRef([]);
   const myName = profile.name || user?.email?.split("@")[0] || "You";
   const uid = mode === "live" ? user?.id || null : "me";
@@ -74,7 +91,7 @@ export function CommunityProvider({ children, alerts }) {
     getSb().then(async (c) => {
       if (!c) return setMode("local");
       const { error } = await c.from("communities").select("id").limit(1);
-      if (error) { console.warn("communities table missing, using local preview", error.message); return setMode("local"); }
+      if (error) { console.warn("communities not reachable, keeping messages on this device", error.message); return setMode("local"); }
       setSb(c); setMode("live");
     });
   }, [ready, demo]);
@@ -97,6 +114,8 @@ export function CommunityProvider({ children, alerts }) {
   const loadLive = useCallback(async () => {
     if (!sb) return;
     const [c, g] = await Promise.all([sb.from("communities").select("*").order("name"), sb.from("community_groups").select("*").order("sort")]);
+    if (c.error || g.error) return setLoadError(true); // keep what is already on screen
+    setLoadError(false);
     let members = [], gj = [], lastRead = {}, neighbors = [];
     if (user) {
       const [m, gm] = await Promise.all([
@@ -164,7 +183,9 @@ export function CommunityProvider({ children, alerts }) {
   // ---------- actions ----------
   async function loadGroup(gid) {
     if (mode !== "live") return;
-    const { data: rows } = await sb.from("community_messages").select("*").eq("group_id", gid).order("created_at", { ascending: false }).limit(150);
+    const { data: rows, error } = await sb.from("community_messages").select("*").eq("group_id", gid).order("created_at", { ascending: false }).limit(150);
+    setGroupError((e) => ({ ...e, [gid]: !!error }));
+    if (error) return;
     setLive((L) => ({ ...L, messages: [...L.messages.filter((m) => m.group_id !== gid), ...(rows || []).reverse()] }));
   }
   function needAccount() {
@@ -176,7 +197,7 @@ export function CommunityProvider({ children, alerts }) {
     const annId = cid + "-announcements";
     if (mode === "live") {
       const { error } = await sb.from("community_members").insert({ community_id: cid, user_id: user.id, display_name: myName, skills: data.mySkills, supplies: data.mySupplies, block: data.myBlock || null });
-      if (error && !/duplicate/.test(error.message)) return setToast(error.message);
+      if (error && !/duplicate/.test(error.message)) return setToast(FAILED);
       await sb.from("group_members").insert({ group_id: cid + "-general", user_id: user.id });
       await loadLive();
     } else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { role: "member", muted: false } }, groupJoined: [...new Set([...s.groupJoined, cid + "-general"])] }));
@@ -186,8 +207,9 @@ export function CommunityProvider({ children, alerts }) {
   async function leave(cid) {
     if (mode === "live") {
       const gids = data.groups.filter((g) => g.community_id === cid).map((g) => g.id);
-      await sb.from("group_members").delete().eq("user_id", user.id).in("group_id", gids);
-      await sb.from("community_members").delete().eq("community_id", cid).eq("user_id", user.id);
+      const a = await sb.from("group_members").delete().eq("user_id", user.id).in("group_id", gids);
+      const b = await sb.from("community_members").delete().eq("community_id", cid).eq("user_id", user.id);
+      if (a.error || b.error) setToast(FAILED);
       await loadLive();
     } else upd((s) => { const m = { ...s.memberships }; delete m[cid]; const gids = (mode === "demo" ? GROUPS : BASE_GROUPS).concat(s.created || []).filter((g) => g.community_id === cid).map((g) => g.id); return { ...s, memberships: m, groupJoined: s.groupJoined.filter((g) => !gids.includes(g)) }; });
   }
@@ -195,15 +217,27 @@ export function CommunityProvider({ children, alerts }) {
     if (needAccount()) return;
     const g = data.groups.find((x) => x.id === gid);
     if (g && !isMember(g.community_id)) await join(g.community_id);
-    if (mode === "live") { await sb.from("group_members").insert({ group_id: gid, user_id: user.id }); await loadLive(); loadGroup(gid); }
+    if (mode === "live") {
+      const { error } = await sb.from("group_members").insert({ group_id: gid, user_id: user.id });
+      if (error && !/duplicate/.test(error.message)) return setToast(FAILED);
+      await loadLive(); loadGroup(gid);
+    }
     else upd((s) => ({ ...s, groupJoined: [...new Set([...s.groupJoined, gid])] }));
   }
   async function leaveGroup(gid) {
-    if (mode === "live") { await sb.from("group_members").delete().eq("group_id", gid).eq("user_id", user.id); await loadLive(); }
+    if (mode === "live") {
+      const { error } = await sb.from("group_members").delete().eq("group_id", gid).eq("user_id", user.id);
+      if (error) return setToast(FAILED);
+      await loadLive();
+    }
     else upd((s) => ({ ...s, groupJoined: s.groupJoined.filter((x) => x !== gid) }));
   }
   async function setMuted(cid, muted) {
-    if (mode === "live") { await sb.from("community_members").update({ muted }).eq("community_id", cid).eq("user_id", user.id); loadLive(); }
+    if (mode === "live") {
+      const { error } = await sb.from("community_members").update({ muted }).eq("community_id", cid).eq("user_id", user.id);
+      if (error) return setToast(FAILED);
+      loadLive();
+    }
     else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { ...s.memberships[cid], muted } } }));
   }
   async function createGroup(cid, name, emoji, description) {
@@ -212,7 +246,7 @@ export function CommunityProvider({ children, alerts }) {
     if (mode === "live") {
       if (needAccount()) return;
       const { error } = await sb.from("community_groups").insert(row);
-      if (error) { setToast(error.message.includes("row-level") ? "Join the community first to create a group." : error.message); return; }
+      if (error) { setToast(error.message.includes("row-level") ? "Join the community first to create a group." : FAILED); return; }
       await sb.from("group_members").insert({ group_id: id, user_id: user.id });
       await loadLive();
       return id;
@@ -223,11 +257,15 @@ export function CommunityProvider({ children, alerts }) {
   }
   async function saveSkills(skills, supplies, block) {
     if (mode === "live") {
-      if (!user) return needAccount();
-      await sb.from("community_members").update({ skills, supplies, block: block || null }).eq("user_id", user.id);
-      return loadLive();
+      if (needAccount()) return false;
+      if (!Object.keys(data.memberships).length) { setToast("Join a community first, then save what you can offer."); return false; }
+      const { error } = await sb.from("community_members").update({ skills, supplies, block: block || null }).eq("user_id", user.id);
+      if (error) { setToast(FAILED); return false; }
+      await loadLive();
+      return true;
     }
     upd((s) => ({ ...s, mySkills: skills, mySupplies: supplies, myBlock: block }));
+    return true;
   }
   function markRead(gid) {
     const t = now();
@@ -236,41 +274,48 @@ export function CommunityProvider({ children, alerts }) {
   }
 
   async function send(gid, { kind = "text", body = "", meta = {}, reply_to = null }) {
-    if (needAccount()) return;
+    if (needAccount()) return false;
     const g = data.groups.find((x) => x.id === gid);
     const role = roleIn(g.community_id) || "member";
     if (mode === "live") {
       const { error } = await sb.from("community_messages").insert({ group_id: gid, user_id: user.id, author_name: myName, author_role: role, kind, body, meta, reply_to });
-      if (error) setToast(error.message.includes("row-level") ? "Only admins and moderators can post here." : error.message);
+      if (error) { setToast(error.message.includes("row-level") ? "Only admins and moderators can post here." : FAILED); return false; }
     } else addLocal({ group_id: gid, user_id: "me", author_name: myName, author_role: role, kind, body, meta, reply_to });
     if (mode === "demo") reactToDemoPost(gid, kind, body);
     if (/^@karl\b/i.test(body)) askKarlInGroup(gid, body.replace(/^@karl\s*/i, ""));
+    return true;
   }
   async function act(id, op, arg) {
     if (needAccount()) return;
     if (mode === "live") {
       const { data: row, error } = await sb.rpc("community_act", { mid: id, op, arg: arg == null ? null : String(arg), who: myName });
-      if (error) return setToast(error.message);
+      if (error || !row) return setToast(FAILED);
       setLive((L) => ({ ...L, messages: L.messages.map((m) => (m.id === id ? row : m)) }));
     } else actLocal(id, op, arg == null ? null : String(arg), myName, "me");
   }
   async function remove(id) {
-    if (mode === "live") { await sb.from("community_messages").delete().eq("id", id); setLive((L) => ({ ...L, messages: L.messages.filter((m) => m.id !== id) })); }
+    if (mode === "live") {
+      const { error } = await sb.from("community_messages").delete().eq("id", id);
+      if (error) return setToast(FAILED);
+      setLive((L) => ({ ...L, messages: L.messages.filter((m) => m.id !== id) }));
+    }
     else upd((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== id) }));
   }
 
-  // Karl in the chat: "@karl where's the nearest cooling center?" → Claude + Tavily answer posted as Karl.
+  // Karl in the chat: "@karl where's the nearest cooling center?" → a sourced answer posted as Karl.
   async function askKarlInGroup(gid, question) {
     const g = data.groups.find((x) => x.id === gid);
     const c = data.communities.find((x) => x.id === g.community_id);
     setTyping((t) => ({ ...t, [gid]: "Karl" }));
-    try {
-      const recent = data.messages.filter((m) => m.group_id === gid).slice(-20).map((m) => `${m.author_name} [${m.kind}]: ${m.body}`).join("\n");
-      const r = await fetch("/api/community/karl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "ask", question, neighborhood: c?.neighborhood, group: g.name, recent, lang: profile.language, group_id: mode === "live" ? gid : undefined }) }).then((x) => x.json());
-      const body = r.answer || r.error || "I couldn't find that right now.";
-      const meta = { sources: (r.sources || []).slice(0, 3) };
-      if (mode !== "live" || !r.posted) addLocal({ group_id: gid, author_name: "Karl", author_role: "karl", kind: "text", body, meta });
-    } finally { setTyping((t) => ({ ...t, [gid]: null })); }
+    const recent = data.messages.filter((m) => m.group_id === gid).slice(-20).map((m) => `${m.author_name} [${m.kind}]: ${m.body}`).join("\n");
+    const r = await api("/api/community/karl", { mode: "ask", question, neighborhood: c?.neighborhood, group: g.name, recent, lang: profile.language, group_id: mode === "live" ? gid : undefined });
+    setTyping((t) => ({ ...t, [gid]: null }));
+    if (r.error) return setToast(r.error);
+    const body = r.answer || "I couldn't find that right now.";
+    const meta = { sources: (r.sources || []).slice(0, 3) };
+    if (mode !== "live") addLocal({ group_id: gid, author_name: "Karl", author_role: "karl", kind: "text", body, meta });
+    // Live but not stored by the server: show it to the person who asked.
+    else if (!r.posted) setLive((L) => ({ ...L, messages: [...L.messages, { id: rid(), group_id: gid, user_id: null, author_name: "Karl", author_role: "karl", kind: "text", body, meta, reply_to: null, pinned: false, reactions: {}, created_at: now() }] }));
   }
 
   // Demo neighbors answer back so the room feels alive.
@@ -298,10 +343,10 @@ export function CommunityProvider({ children, alerts }) {
     if (!data || !alerts || alerts.error) return;
     const c = home || (mode === "demo" ? COMMUNITIES[0] : null);
     if (!c) return;
-    const items = [
-      ...(alerts.nws || []).map((n) => ({ title: n.event, what: n.headline, severity: /warning/i.test(n.event) ? "warning" : "advisory", source: "https://api.weather.gov/" })),
-      ...(alerts.alerts || []).filter((a) => a.severity === "emergency" || a.severity === "warning"),
-    ].slice(0, 4);
+    // `alerts.alerts` already holds the NWS hazards. M4+ quakes are left to the quake effect below, which also opens a check-in.
+    const items = (alerts.alerts || [])
+      .filter((a) => a.severity !== "info" && !(a.severity !== "advisory" && /usgs\.gov\/earthquakes/.test(a.source || "")))
+      .slice(0, 4);
     if (!items.length) return;
     const day = new Date().toISOString().slice(0, 10);
     const posts = items.map((a) => ({ key: (alerts.demo ? "demo-" : "") + day + "-" + String(a.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60), severity: a.severity, body: `${a.title}${a.what ? ": " + a.what : ""}${a.action ? " → " + a.action : ""}`, source: a.source }));
@@ -331,8 +376,8 @@ export function CommunityProvider({ children, alerts }) {
     if (!c) return;
     const key = (simulated ? "demo-" : "") + "quake-" + q.id;
     const when = q.time ? new Date(q.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "just now";
-    const body = `${simulated ? "DRILL · " : ""}M${Number(q.mag).toFixed(1)} earthquake ${q.place || "near San Francisco"} at ${when}. Drop, cover, hold on during aftershocks. Check gas, water and neighbors.`;
-    const ci = `${simulated ? "DRILL · " : ""}M${Number(q.mag).toFixed(1)} earthquake. Are you safe? Tap below so neighbors and NERT know who needs help.`;
+    const body = `${simulated ? "Drill: " : ""}M${Number(q.mag).toFixed(1)} earthquake ${q.place || "near San Francisco"} at ${when}. Drop, cover, hold on during aftershocks. Check gas, water and neighbors.`;
+    const ci = `${simulated ? "Drill: " : ""}M${Number(q.mag).toFixed(1)} earthquake. Are you safe? Tap below so neighbors and NERT know who needs help.`;
     if (mode === "live") {
       if (simulated) return;
       const sent = JSON.parse(sessionStorage.getItem("kk-autopost") || "[]");
@@ -376,7 +421,7 @@ export function CommunityProvider({ children, alerts }) {
   function runFloodScript(c) {
     upd((s) => ({ ...s, scripted: { ...s.scripted, flood: true } }));
     const ann = c.id + "-announcements", blk = "marina-chestnut", sen = "marina-seniors";
-    later(1200, () => addLocal({ group_id: ann, author_name: "Karl", author_role: "karl", kind: "checkin", body: "⚠️ Flash Flood Warning for the Marina. Are you safe? Tap below so neighbors and NERT know who needs help.", meta: { auto: true, answers: {} }, pinned: true }));
+    later(1200, () => addLocal({ group_id: ann, author_name: "Karl", author_role: "karl", kind: "checkin", body: "Flash flood warning for the Marina. Are you safe? Tap below so neighbors and NERT know who needs help.", meta: { auto: true, answers: {} }, pinned: true }));
     const answers = [["s2", "safe"], ["s3", "safe"], ["s7", "help"], ["s6", "safe"], ["s5", "safe"], ["s1", "safe"]];
     answers.forEach(([id, st], i) => later(3000 + i * 1600, () => upd((s) => { const ci = [...s.messages].reverse().find((m) => m.group_id === ann && m.kind === "checkin" && m.meta?.auto); const n = nb(id); return ci ? { ...s, messages: s.messages.map((m) => (m.id === ci.id ? applyAct(m, "checkin", st, n.id, st === "help" ? n.name + " (water in garage)" : n.name) : m)) } : s; })));
     say(4500, blk, nb("s1"), "Water is ankle-deep at Chestnut & Scott already. Don't park on Scott!");
@@ -385,7 +430,7 @@ export function CommunityProvider({ children, alerts }) {
     later(11200, () => upd((s) => { const r = [...s.messages].reverse().find((m) => m.group_id === blk && m.kind === "request" && m.user_id === "s7"); return r ? { ...s, messages: s.messages.map((m) => (m.id === r.id ? applyAct(m, "claim", null, "s4", "Ben A.") : m)) } : s; }));
     later(9000, () => addLocal({ group_id: blk, author_name: "Jules K.", author_role: "member", user_id: "s3", kind: "offer", body: "Generator is running. Anyone on oxygen or CPAP who loses power, bring your device to 2300 Chestnut garage.", meta: { category: "Power", status: "open" } }));
     say(13000, sen, nb("s5"), "Going door to door on Fillmore for Mrs. Chen and Mr. Alvarez now. Will report back.");
-    later(14000, () => setToast("🆘 Your neighborhood is responding: 1 person needs help, 2 offers nearby. Open Neighbors."));
+    later(14000, () => setToast("Your neighborhood is responding: 1 person needs help, 2 offers nearby. Open Neighbors."));
   }
 
   // ---------- derived: unread + check-in heat for the map ----------
@@ -423,8 +468,9 @@ export function CommunityProvider({ children, alerts }) {
 
   const value = data && mode ? {
     mode, uid, myName, ...data, home, unread, totalUnread, typing, toast, setToast,
-    isMember, canRead, roleIn, join, leave, joinGroup, leaveGroup, setMuted, createGroup, saveSkills, markRead, send, act, remove, loadGroup,
+    loadError, reload: loadLive, groupError, isMember, canRead, roleIn, join, leave, joinGroup, leaveGroup, setMuted, createGroup, saveSkills, markRead, send, act, remove, loadGroup,
     signedIn: mode !== "live" || !!user,
   } : { loading: true, unread: {}, totalUnread: 0 };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  // The toast lives here so it shows on every screen, not only on Neighbors.
+  return <Ctx.Provider value={value}>{children}{toast && <Toast>{toast}</Toast>}</Ctx.Provider>;
 }

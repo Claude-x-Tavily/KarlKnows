@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import { canSpeak, speak, stopSpeaking, subscribe } from "@/lib/speech";
+import { Icon } from "@/components/ui";
 
 // `parts` is a list of strings; empty ones are skipped. Hidden where the browser can't speak.
-export function ReadAloud({ parts, lang, style }) {
+export function ReadAloud({ parts, lang, style, className = "" }) {
   const [ready, setReady] = useState(false);
   const [mine, setMine] = useState(0);
   const [active, setActive] = useState(0);
@@ -22,8 +23,8 @@ export function ReadAloud({ parts, lang, style }) {
     setMine(speak(text, lang));
   };
   return (
-    <button type="button" className="tab" onClick={toggle} aria-pressed={playing} style={{ padding: "4px 12px", fontSize: 14, ...style }}>
-      {playing ? "⏹ Stop" : "🔊 Read aloud"}
+    <button type="button" className={("btn read-aloud " + className).trim()} onClick={toggle} style={style}>
+      <Icon name={playing ? "stop" : "sound"} />{playing ? "Stop reading" : "Read aloud"}
     </button>
   );
 }

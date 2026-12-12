@@ -5,10 +5,9 @@ export default function manifest() {
     description: "Your SF disaster sidekick. Prepared before. Helped after.",
     start_url: "/",
     scope: "/",
-    orientation: "portrait",
     display: "standalone",
-    background_color: "#E7EAE8",
-    theme_color: "#E7EAE8",
+    background_color: "#F6F1EA",
+    theme_color: "#F6F1EA",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

@@ -1,34 +1,69 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { api } from "@/lib/client";
+import { Icon, count } from "@/components/ui";
 
 // Address box with typeahead and a "use my location" button.
-// onPick(label) fires when the user chooses a suggestion or location resolves.
+// onPick(label) fires when the user chooses a suggestion or asks for their location.
 const GEO_KEY = "kk-geo"; // shared with Onboarding so the browser only asks once
 const saveGeo = (lat, lng) => { try { localStorage.setItem(GEO_KEY, JSON.stringify({ lat, lng, at: Date.now() })); } catch {} };
 
-export default function AddressInput({ value, onChange, onPick, onEnter, placeholder, useSaved = false }) {
+export default function AddressInput({ value, onChange, onPick, onEnter, placeholder, useSaved = false, label = "Address or neighborhood", id }) {
+  const auto = useId();
+  const inputId = id || auto + "-in";
+  const listId = auto + "-list";
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
   const [msg, setMsg] = useState("");
   const [locating, setLocating] = useState(false);
   const skip = useRef(false);
+  const input = useRef(null);
+  const latest = useRef(value);
+  latest.current = value;
 
   useEffect(() => {
     if (skip.current) { skip.current = false; return; }
     if (value.trim().length < 2) { setItems([]); return; }
+    let stale = false;
     // ponytail: 350ms debounce keeps us under Nominatim's 1 req/s policy for one user
     const t = setTimeout(async () => {
-      try {
-        const j = await (await fetch("/api/geo?suggest=" + encodeURIComponent(value))).json();
-        setItems(j.suggestions || []); setOpen(true);
-      } catch { setItems([]); }
+      const j = await api("/api/geo", { suggest: value }, { timeout: 15000 });
+      if (stale) return;
+      setItems(j.suggestions || []); setActive(-1);
+      // Only open while the person is in the box, not when the value was filled in for them.
+      setOpen(document.activeElement === input.current);
     }, 350);
-    return () => clearTimeout(t);
+    return () => { stale = true; clearTimeout(t); };
   }, [value]);
 
-  function pick(label, at) {
-    skip.current = true;
-    setOpen(false); setItems([]); onChange(label); onPick?.(label, at);
+  const shown = open && items.length > 0;
+  useEffect(() => {
+    if (shown && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [shown, active, listId]);
+
+  function fill(text) {
+    skip.current = text !== latest.current;
+    setOpen(false); setItems([]); setActive(-1); onChange(text);
+  }
+  function pick(text, at) { fill(text); onPick?.(text, at); }
+
+  function onKeyDown(e) {
+    if (e.nativeEvent.isComposing) return; // typing Chinese etc.: Enter confirms the characters
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) {
+      e.preventDefault();
+      if (!shown) { setOpen(true); setActive(e.key === "ArrowDown" ? 0 : items.length - 1); return; }
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((i) => (i < 0 && step < 0 ? items.length - 1 : (i + step + items.length) % items.length));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (shown && items[active]) { const s = items[active]; return pick(s.label, { lat: s.lat, lng: s.lng }); }
+      setOpen(false); onEnter?.();
+    } else if (e.key === "Escape" && shown) {
+      e.preventDefault();
+      e.nativeEvent.stopImmediatePropagation(); // close the list only, not a surrounding dialog
+      setOpen(false); setActive(-1);
+    }
   }
 
   function locate() {
@@ -37,11 +72,10 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       async ({ coords }) => {
-        try {
-          const j = await (await fetch(`/api/geo?lat=${coords.latitude}&lng=${coords.longitude}`)).json();
-          if (j.place) { saveGeo(coords.latitude, coords.longitude); pick(j.place.label, { lat: j.place.lat, lng: j.place.lng }); }
-          else setMsg("You seem to be outside San Francisco. Type an SF address instead.");
-        } catch { setMsg("Couldn't look up your address. Type it instead."); }
+        const j = await api("/api/geo", { lat: coords.latitude, lng: coords.longitude }, { timeout: 15000 });
+        if (j.place) { saveGeo(coords.latitude, coords.longitude); pick(j.place.label, { lat: j.place.lat, lng: j.place.lng }); }
+        else if (j.outside) setMsg("You seem to be outside San Francisco. Type an SF address instead.");
+        else setMsg("Couldn't look up your address. Type it instead.");
         setLocating(false);
       },
       (err) => {
@@ -53,42 +87,45 @@ export default function AddressInput({ value, onChange, onPick, onEnter, placeho
   }
 
   // No address yet but the browser already gave us a position (onboarding, earlier visit):
-  // reuse it instead of asking again.
+  // fill the box from it. Filling is not choosing: nothing is planned until the person asks.
   const used = useRef(false);
   useEffect(() => {
     if (!useSaved || used.current || value) return;
     used.current = true;
-    try {
-      const g = JSON.parse(localStorage.getItem(GEO_KEY) || "null");
-      if (!g) return;
-      fetch(`/api/geo?lat=${g.lat}&lng=${g.lng}`).then((r) => r.json()).then((j) => j.place && pick(j.place.label, { lat: j.place.lat, lng: j.place.lng })).catch(() => {});
-    } catch {}
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(GEO_KEY) || "null"); } catch {}
+    if (!g) return;
+    api("/api/geo", { lat: g.lat, lng: g.lng }, { timeout: 15000 }).then((j) => { if (j.place && !latest.current) fill(j.place.label); });
   }, []); // eslint-disable-line
 
   return (
-    <div style={{ position: "relative", flex: 1, minWidth: "min(100%,240px)" }}>
-      <div className="row" style={{ flexWrap: "nowrap" }}>
+    <div className="addr">
+      <label className="field-l" htmlFor={inputId}>{label}</label>
+      <div className="addr-box">
         <input
-          style={{ width: "100%", minWidth: 0 }} value={value} placeholder={placeholder} autoComplete="street-address"
+          id={inputId} ref={input} value={value} placeholder={placeholder} autoComplete="off"
+          role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={listId}
+          aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => items.length && setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
-          onKeyDown={(e) => { if (e.key === "Enter") { setOpen(false); onEnter?.(); } if (e.key === "Escape") setOpen(false); }}
+          onBlur={() => setOpen(false)}
+          onKeyDown={onKeyDown}
         />
-        <button type="button" className="go" disabled={locating} onClick={locate} title="Use my current location" aria-label="Use my current location" style={{ flex: "none" }}>
-          {locating ? "Locating…" : <>📍<span className="loc-label"> My location</span></>}
-        </button>
-      </div>
-      {open && items.length > 0 && (
-        <ul role="listbox" style={{ position: "absolute", zIndex: 20, left: 0, right: 0, top: "100%", margin: "6px 0 0", padding: 6, listStyle: "none", background: "#0F2233", border: "1px solid var(--line)", borderRadius: 14, boxShadow: "0 12px 30px rgba(0,0,0,.4)" }}>
-          {items.map((s, i) => (
-            <li key={i} role="option" onMouseDown={(e) => { e.preventDefault(); pick(s.label, { lat: s.lat, lng: s.lng }); }} style={{ padding: "10px 12px", borderRadius: 10, cursor: "pointer" }}>
-              {s.kind === "neighborhood" ? "🏘️ " : "📍 "}{s.label}
+        <ul className="addr-list" id={listId} role="listbox" aria-label="Address suggestions" hidden={!shown}>
+          {shown && items.map((s, i) => (
+            <li key={i} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s.label, { lat: s.lat, lng: s.lng })}>
+              <Icon name={s.kind === "neighborhood" ? "home" : "pin"} />
+              <span>{s.label}</span>
             </li>
           ))}
         </ul>
-      )}
-      {msg && <p className="muted" style={{ margin: "6px 2px 0" }}>{msg}</p>}
+      </div>
+      <p className="sr" role="status">{shown ? `${count(items.length, "suggestion")}. Use the up and down arrows to choose.` : ""}</p>
+      <button type="button" className="btn addr-loc" disabled={locating} onClick={locate}>
+        <Icon name="pin" /> {locating ? "Finding you…" : "Use my location"}
+      </button>
+      {msg && <p className="muted addr-msg" role="alert">{msg}</p>}
     </div>
   );
 }

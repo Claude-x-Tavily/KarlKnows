@@ -24,6 +24,7 @@ export default function City3D({ status = "advisory", hotspots = [], layers = nu
   const markers = useRef([]);
   const flat = useRef(false); // read by the spin loop, which must pause in top-down view
   const [topDown, setTopDown] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const toggleView = () => {
     const next = !topDown;
@@ -63,11 +64,13 @@ export default function City3D({ status = "advisory", hotspots = [], layers = nu
             "fill-extrusion-opacity": 0.92,
           },
         });
-        const spin = () => { if (!user && !dead && !flat.current && !m.isEasing()) m.setBearing((m.getBearing() + 0.04) % 360); raf = requestAnimationFrame(spin); };
+        // A short turn to show the city, then stop (saves battery and keeps the map still).
+        const until = Date.now() + 5000;
+        const spin = () => { if (user || dead || Date.now() > until) return; if (!flat.current && !m.isEasing()) m.setBearing((m.getBearing() + 0.04) % 360); raf = requestAnimationFrame(spin); };
         if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) spin();
       });
       ["mousedown", "touchstart", "wheel"].forEach((ev) => m.on(ev, () => { user = true; }));
-    }).catch(() => {});
+    }).catch(() => { if (!dead) setFailed(true); });
     return () => { dead = true; cancelAnimationFrame(raf); map.current?.remove(); map.current = null; };
   }, []);
 
@@ -105,11 +108,14 @@ export default function City3D({ status = "advisory", hotspots = [], layers = nu
   }, [layers, hidden, ready, status]);
 
   return (
+    <div className="city3d-box">
     <div className={"city3d sev-" + status + (topDown ? " flat" : "")}>
       <div ref={el} className="city3d-map" />
+      {failed && <p className="city3d-msg" role="status">The map needs a connection. Your saved plan lists places to go.</p>}
       <div className="city3d-fog" aria-hidden="true"><i /><i /><i /></div>
       <div className="city3d-vignette" aria-hidden="true" />
       <button type="button" className="city3d-view" onClick={toggleView}>{topDown ? "3D view" : "Top-down view"}</button>
+    </div>
       {layers && (
         <div className="city3d-legend" role="group" aria-label="Map layers">
           {Object.entries(KINDS).filter(([k]) => layers.some((l) => l.kind === k)).map(([k, label]) => (
@@ -117,9 +123,9 @@ export default function City3D({ status = "advisory", hotspots = [], layers = nu
               <i />{label} <span>{layers.filter((l) => l.kind === k).length}</span>
             </button>
           ))}
-          {footer && <span className="chip info">{footer}</span>}
         </div>
       )}
+      {footer && <p className="city3d-note">{footer}</p>}
     </div>
   );
 }

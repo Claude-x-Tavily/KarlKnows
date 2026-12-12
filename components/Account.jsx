@@ -1,20 +1,27 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { DemoTour, TourButton } from "@/components/DemoTour";
+import { DemoTour, TourButton, startTourState } from "@/components/DemoTour";
 import { WalletLine } from "@/components/Drives";
+import AddressInput from "@/components/AddressInput";
+import { Confirm, Dialog, ErrorNote, Field, Icon } from "@/components/ui";
 
 // Login (Supabase magic link) + profile. Profile lives in the user's Supabase auth metadata when signed in,
 // and on this device (localStorage) otherwise, so personalization works even before login.
 const LKEY = "karl-profile";
 const EMPTY = { name: "", address: "", neighborhood: "", language: "English", needs: "", communities: "", subs: ["flood", "power", "quake"] };
-const SUBS = [["flood", "🌊 Flood"], ["power", "⚡ Power"], ["quake", "🫨 Earthquake"], ["air", "🌫️ Air quality / smoke"], ["heat", "🌡️ Heat"], ["rumors", "🕵️ Rumor alerts"]];
 const loadLocal = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(LKEY) || "{}") }; } catch { return EMPTY; } };
 const saveLocal = (p) => { try { localStorage.setItem(LKEY, JSON.stringify(p)); } catch {} };
 
-// Demo mode: a no-credentials demo user with a preloaded profile and circle. Real device data is backed up
-// and restored on exit; nothing in demo mode is ever sent to Supabase.
+// Demo mode: a sample family with a preloaded profile and people. It is sealed off: on the way in, every
+// Karl key is moved aside (so the demo starts clean), and on the way out everything the demo wrote is removed
+// and the real keys are moved back. The demo never signs in to Supabase.
 const DKEY = "karl-demo";
+// These three names must not start with "kk" or "karl", or they would be parked along with the real data.
+const PARK = "_demo:";          // prefix for a real key while the demo runs
+const PARKED = "_demo-active";  // "parking" while keys are being moved aside, "1" once they all are
+const LEAVING = "_demo-leaving";
+const FROM = "_demo-from";      // the screen you were on when the demo started
 export const DEMO_PROFILE = { name: "Alex (demo)", address: "3200 Fillmore St", neighborhood: "Marina", language: "English", needs: "2 kids (4 and 7), no car", communities: "Marina Neighbors, Marina Middle School parents", subs: ["flood", "power", "quake", "air"] };
 const DEMO_PEOPLE = [
   { id: 1, name: "Mom", phone: "", address: "4200 Judah St, Outer Sunset", needs: "82, on oxygen at home, speaks Cantonese, lives alone" },
@@ -24,29 +31,79 @@ const DEMO_PEOPLE = [
   { id: 5, name: "Mrs. Chen (neighbor)", phone: "", address: "3150 Fillmore St, Marina", needs: "91, uses a walker, ground floor, hard of hearing" },
 ];
 const isDemo = () => { try { return localStorage.getItem(DKEY) === "1"; } catch { return false; } };
+
+const keys = (store) => Array.from({ length: store.length }, (_, i) => store.key(i));
+const isKarlKey = (k) => k.startsWith("kk") || k.startsWith("karl");
+// Remove first, then write, so a nearly full storage (claim photos) still has room.
+const move = (store, from, to) => { const v = store.getItem(from); store.removeItem(from); try { store.setItem(to, v); } catch (e) { store.setItem(from, v); throw e; } };
+const park = (store) => keys(store).filter(isKarlKey).forEach((k) => move(store, k, PARK + k));
+// "wipe" removes what the demo wrote. It must stay off if parking stopped halfway: real keys are still there.
+function unpark(store, wipe) {
+  if (wipe) keys(store).filter(isKarlKey).forEach((k) => store.removeItem(k));
+  keys(store).filter((k) => k.startsWith(PARK)).forEach((k) => move(store, k, k.slice(PARK.length)));
+}
+
+function restoreRealData() {
+  const wipe = localStorage.getItem(PARKED) === "1";
+  unpark(localStorage, wipe);
+  unpark(sessionStorage, wipe);
+  [PARKED, LEAVING, FROM].forEach((k) => localStorage.removeItem(k));
+  const theme = localStorage.getItem("kk-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+}
+
+// Runs as soon as this file loads, before anything reads storage. Restoring on the next page load (not at
+// the moment of exit) means timers still running on the old page can't write demo data into real keys.
+if (typeof window !== "undefined") {
+  try { if (localStorage.getItem(PARKED) && (localStorage.getItem(LEAVING) || !isDemo())) restoreRealData(); } catch {}
+}
+
+function reloadAt(hash) {
+  history.replaceState(null, "", location.pathname + (hash || ""));
+  location.reload();
+}
+
 // Entry choices for the landing page: signed in, guest (local profile, no account) or demo.
 const GKEY = "karl-guest";
 export function continueAsGuest() { try { localStorage.setItem(GKEY, "1"); localStorage.setItem("kk-entered", "guest"); } catch {} }
 export function enterDemo() {
   if (isDemo()) return;
-  localStorage.setItem("kk-onboarded", "1");
-  localStorage.setItem("karl-backup-profile", localStorage.getItem(LKEY) || "");
-  localStorage.setItem("karl-backup-people", localStorage.getItem("karl-people") || "");
-  localStorage.setItem(LKEY, JSON.stringify(DEMO_PROFILE));
-  localStorage.setItem("karl-people", JSON.stringify(DEMO_PEOPLE));
-  localStorage.setItem(DKEY, "1");
-  localStorage.setItem("karl-tour-step", "0");
-  localStorage.setItem("karl-tour-open", "1");
-  location.href = location.pathname;
+  try {
+    const theme = localStorage.getItem("kk-theme");
+    localStorage.setItem(FROM, location.hash);
+    localStorage.setItem(PARKED, "parking");
+    park(localStorage);
+    park(sessionStorage);
+    localStorage.setItem(PARKED, "1");
+    // The landing page marks "entered: demo" just before calling this; that is not real state to bring back.
+    if (localStorage.getItem(PARK + "kk-entered") === "demo") localStorage.removeItem(PARK + "kk-entered");
+    if (theme) localStorage.setItem("kk-theme", theme);
+    localStorage.setItem("kk-onboarded", "1");
+    localStorage.setItem(LKEY, JSON.stringify(DEMO_PROFILE));
+    localStorage.setItem("karl-people", JSON.stringify(DEMO_PEOPLE));
+    localStorage.setItem(DKEY, "1");
+    startTourState();
+  } catch {
+    try { restoreRealData(); } catch {}
+    return;
+  }
+  reloadAt("");
 }
 export function exitDemo() {
-  const back = (k, b) => { const v = localStorage.getItem(b); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); localStorage.removeItem(b); };
-  back(LKEY, "karl-backup-profile");
-  back("karl-people", "karl-backup-people");
-  localStorage.removeItem(DKEY);
-  localStorage.removeItem(GKEY);
-  localStorage.removeItem("kk-entered");
-  location.href = location.pathname;
+  let from = "";
+  try {
+    if (localStorage.getItem(PARKED)) {
+      from = localStorage.getItem(FROM) || "";
+      localStorage.setItem(LEAVING, "1");
+    } else {
+      // A demo started by an earlier version of the app only backed up the profile and people.
+      const back = (k, b) => { const v = localStorage.getItem(b); v ? localStorage.setItem(k, v) : localStorage.removeItem(k); localStorage.removeItem(b); };
+      back(LKEY, "karl-backup-profile");
+      back("karl-people", "karl-backup-people");
+      [DKEY, GKEY, "kk-entered"].forEach((k) => localStorage.removeItem(k));
+    }
+  } catch {}
+  reloadAt(from);
 }
 
 let clientP = null;
@@ -58,6 +115,8 @@ function getClient() {
 const Ctx = createContext(null);
 export const useAccount = () => useContext(Ctx);
 
+const SYNC_ERROR = "Saved on this device, but Karl couldn't update your account. Check your connection and try again.";
+
 export function AccountProvider({ children }) {
   const [sb, setSb] = useState(null);
   const [ready, setReady] = useState(false);
@@ -65,7 +124,15 @@ export function AccountProvider({ children }) {
   const [profile, setProfile] = useState(EMPTY);
   const [demo, setDemo] = useState(false);
   const [guest, setGuest] = useState(false);
-  const [signInOpen, setSignInOpen] = useState(false);
+  const [panel, setPanel] = useState(null);       // null | "profile" | "signin"
+  const [openPanels, setOpenPanels] = useState(0); // any AccountPanel on screen, whoever rendered it
+
+  // Entering or leaving the demo in one tab reloads the others, so they don't write into the wrong data.
+  useEffect(() => {
+    const on = (e) => e.key === DKEY && location.reload();
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
 
   useEffect(() => {
     setProfile(loadLocal());
@@ -93,10 +160,14 @@ export function AccountProvider({ children }) {
 
   async function saveProfile(p) {
     setProfile(p); saveLocal(p);
-    if (sb && user && !demo) await sb.auth.updateUser({ data: { profile: p } });
+    if (sb && user && !demo) {
+      try { const { error } = await sb.auth.updateUser({ data: { profile: p } }); if (error) return { error: SYNC_ERROR }; }
+      catch { return { error: SYNC_ERROR }; }
+    }
+    return {};
   }
   async function signIn(email) {
-    if (!sb) throw new Error("Login isn't configured yet.");
+    if (!sb) throw new Error("Sign-in isn't available.");
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
     if (error) throw error;
   }
@@ -116,115 +187,183 @@ export function AccountProvider({ children }) {
       entered: !!(demo || user || guest),
       continueAsGuest: () => { continueAsGuest(); setGuest(true); },
       enterDemo, exitDemo,
-      openSignIn: () => setSignInOpen(true),
+      openProfile: () => setPanel("profile"),
+      openSignIn: () => setPanel("signin"),
+      panelOpen: openPanels > 0, setOpenPanels,
     }}>
       {demo && <DemoRibbon />}
       {demo && <DemoTour />}
-      {signInOpen && <AccountPanel onClose={() => setSignInOpen(false)} />}
       {children}
+      {panel && <AccountPanel intent={panel} onClose={() => setPanel(null)} />}
     </Ctx.Provider>
   );
 }
 
 function DemoRibbon() {
   return (
-    <div style={{ position: "relative", zIndex: 60, background: "repeating-linear-gradient(45deg,#f5c542,#f5c542 12px,#e8b52f 12px,#e8b52f 24px)", color: "#1a1200", fontSize: 13, fontWeight: 700, padding: "6px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-      <span>🧪 DEMO MODE · you're "Alex" (Marina) · simulated, nothing is saved</span>
+    <div className="demo-bar">
+      <span><b>Demo.</b> You&apos;re Alex.</span>
       <TourButton />
-      <button onClick={() => { location.href = location.pathname + "?demo=flood"; }} style={{ background: "#1a1200", color: "#f5c542", border: 0, borderRadius: 999, padding: "4px 12px", fontWeight: 700, cursor: "pointer" }}>🌊 Simulate flood warning</button>
-      <button onClick={exitDemo} style={{ background: "transparent", color: "#1a1200", border: "1px solid #1a1200", borderRadius: 999, padding: "3px 10px", fontWeight: 700, cursor: "pointer" }}>Exit demo</button>
+      <button type="button" className="btn quiet" onClick={exitDemo}>Exit</button>
     </div>
   );
 }
 
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
 
-export function AccountButton() {
+function Row({ icon, title, sub, onClick }) {
+  return (
+    <button type="button" className="rowlink" onClick={onClick}>
+      <Icon name={icon} size={24} />
+      <span><b>{title}</b>{sub && <small>{sub}</small>}</span>
+      <Icon name="chevron" />
+    </button>
+  );
+}
+
+// Account rows for the page's menu dialog (put them inside a .list).
+export function AccountMenuItems() {
   const a = useAccount();
-  const [open, setOpen] = useState(false);
   if (!a) return null;
-  const who = a.profile.name || a.user?.email?.split("@")[0];
+  const p = a.profile;
+  const where = p.address || p.neighborhood;
   return (
     <>
-      {!a.user && <button className="tab" onClick={enterDemo} title="Log in as a demo user, no credentials needed" style={{ background: "var(--warn)", color: "#1a1200", borderColor: "var(--warn)" }}>▶ Try demo</button>}
-      <button className="tab" onClick={() => setOpen(true)}>
-        {a.demo ? `🧪 ${who}` : a.user ? `👤 ${who}` : who ? `👤 ${who} · Sign in` : "👤 Sign in"}
-      </button>
-      {open && <AccountPanel onClose={() => setOpen(false)} />}
+      <Row icon="user" title="Your profile" onClick={a.openProfile}
+        sub={where ? [p.name, where].filter(Boolean).join(", ") : "Add your address so Karl can check your area"} />
+      {a.demo ? <Row icon="back" title="Exit demo" sub="Go back to your own data" onClick={exitDemo} />
+        : a.user ? <Row icon="close" title="Sign out" sub={a.user.email} onClick={a.signOut} />
+        : <>
+          {a.enabled && <Row icon="send" title="Sign in" sub="Keep your profile on every device" onClick={a.openSignIn} />}
+          <Row icon="people" title="Try the demo" sub="A sample family. Your own data is set aside until you exit." onClick={enterDemo} />
+        </>}
     </>
   );
 }
 
-export function AccountPanel({ onClose }) {
+export function AccountButton() {
+  const a = useAccount();
+  if (!a) return null;
+  const who = a.profile.name || a.user?.email?.split("@")[0] || "Profile";
+  return (
+    <button type="button" className="btn" onClick={a.openProfile} aria-haspopup="dialog">
+      <Icon name="user" />{who}
+    </button>
+  );
+}
+
+export function AccountPanel({ onClose, intent }) {
   const a = useAccount();
   const [f, setF] = useState(a.profile);
   const [email, setEmail] = useState("");
-  const [msg, setMsg] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [mail, setMail] = useState(null); // null | "sending" | "sent" | "failed"
+  const [state, setState] = useState(""); // "" | "saving" | "saved"
+  const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false);
+  const timer = useRef(null);
   useEffect(() => setF(a.profile), [a.profile]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const { setOpenPanels } = a;
+  useEffect(() => { setOpenPanels((n) => n + 1); return () => setOpenPanels((n) => n - 1); }, [setOpenPanels]);
+  const [signingIn] = useState(() => { try { return intent ? intent === "signin" : localStorage.getItem("kk-entered") === "signin"; } catch { return false; } });
+
+  const dirty = JSON.stringify(f) !== JSON.stringify(a.profile);
+  const tryClose = () => (dirty ? setAsking(true) : onClose?.());
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function send() {
-    setMsg("Sending…");
-    try { await a.signIn(email); setMsg("✓ Check your email for a sign-in link from Karl."); }
-    catch (e) { setMsg("Couldn't send: " + (e.message || e)); }
+    if (!email) return;
+    setMail("sending");
+    try { await a.signIn(email); setMail("sent"); }
+    catch { setMail("failed"); }
   }
-  async function save() { await a.saveProfile(f); setSaved(true); setTimeout(() => { setSaved(false); onClose && onClose(); }, 700); }
-  const inp = (k, ph) => <input placeholder={ph} value={f[k] || ""} onChange={(e) => setF({ ...f, [k]: e.target.value })} />;
+  async function save() {
+    setState("saving"); setError("");
+    const r = await a.saveProfile(f);
+    if (r.error) { setState(""); setError(r.error); return; }
+    setState("saved");
+    timer.current = setTimeout(() => onClose?.(), 700);
+  }
+
+  const showSignIn = !a.demo && !a.user && a.enabled;
+  const signInBlock = showSignIn && (
+    <section className="acct-group">
+      <h3>Sign in or sign up</h3>
+      <p className="muted">We email you a one-tap link. There is no password.</p>
+      <Field label="Email">
+        <input type="email" autoComplete="email" value={email} data-autofocus={signingIn && !a.user ? true : undefined}
+          onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} />
+      </Field>
+      <button type="button" className={"btn" + (signingIn ? " primary" : "")} disabled={!email || mail === "sending"} onClick={send}>{mail === "sending" ? "Sending…" : "Email me a link"}</button>
+      {mail === "sent" && <p className="note ok" role="status"><Icon name="check" />Check your email for a sign-in link from Karl.</p>}
+      {mail === "failed" && <ErrorNote onRetry={send}>Karl couldn&apos;t send the link. Check the email address and your connection.</ErrorNote>}
+      <div className="cluster">
+        {!a.guest && <button type="button" className="linkish" onClick={() => { a.continueAsGuest(); onClose?.(); }}>Continue without an account</button>}
+        <button type="button" className="linkish" onClick={enterDemo}>Try the demo</button>
+      </div>
+    </section>
+  );
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 2000, display: "grid", placeItems: "center", padding: 16 }}>
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: "min(560px,100%)", maxHeight: "90vh", overflow: "auto" }}>
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>Your Karl profile</h3>
-          <button className="tab" onClick={onClose}>✕</button>
-        </div>
-        <p className="muted" style={{ marginTop: 6 }}>Karl uses this to personalize every answer and the alerts you see.</p>
-        <WalletLine />
-        <div style={{ display: "grid", gap: 8 }}>
-          {inp("name", "Your first name")}
-          {inp("address", "Home address (e.g. 2400 Mission St)")}
-          {inp("neighborhood", "Neighborhood (e.g. Mission, Marina, Sunset)")}
-          <select value={f.language || "English"} onChange={(e) => setF({ ...f, language: e.target.value })}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
-          <input placeholder="Communities (e.g. Marina Neighbors, school parents, building group)" value={f.communities || ""} onChange={(e) => setF({ ...f, communities: e.target.value })} />
-          <div>
-            <div className="src" style={{ marginBottom: 4 }}>Alert subscriptions</div>
-            <div className="row">{SUBS.map(([k, l]) => { const on = (f.subs || []).includes(k); return <button key={k} type="button" className={"tab" + (on ? " on" : "")} onClick={() => setF({ ...f, subs: on ? (f.subs || []).filter((x) => x !== k) : [...(f.subs || []), k] })}>{on ? "✓ " : ""}{l}</button>; })}</div>
-          </div>
-          <textarea rows={2} placeholder="Needs & household (e.g. 2 kids, a dog, uses a wheelchair, insulin in fridge, no car)" value={f.needs || ""} onChange={(e) => setF({ ...f, needs: e.target.value })} />
-          <button className="go" onClick={save}>{saved ? "✓ Saved" : a.user ? "Save profile" : "Save on this device"}</button>
-        </div>
+    <>
+      <Dialog title={signingIn && showSignIn ? "Sign in" : "Your profile"} onClose={tryClose} className="acct"
+        footer={<>
+          <button type="button" className="btn" onClick={tryClose}>Close</button>
+          <button type="button" className={"btn" + (signingIn && showSignIn ? "" : " primary")} onClick={save} disabled={state !== ""}>
+            {state === "saved" && <Icon name="check" />}
+            {state === "saved" ? "Saved" : state === "saving" ? "Saving…" : a.user ? "Save profile" : "Save on this device"}
+          </button>
+          <span className="sr" role="status">{state === "saved" ? "Profile saved" : ""}</span>
+        </>}>
+        {signingIn && signInBlock}
+        {error && <ErrorNote onRetry={save}>{error}</ErrorNote>}
 
-        <div style={{ borderTop: "1px solid var(--line)", marginTop: 14, paddingTop: 12 }}>
-          {a.demo ? (
-            <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-              <span>🧪 You're the <b>demo user</b>. Edits stay in this browser and are wiped when you exit.</span>
-              <button className="tab" onClick={exitDemo}>Exit demo</button>
-            </div>
-          ) : a.user ? (
-            <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-              <span>Signed in as <b>{a.user.email}</b>. Your profile syncs to every device.</span>
-              <button className="tab" onClick={a.signOut}>Sign out</button>
-            </div>
-          ) : a.enabled ? (
-            <>
-              <h3>Sign in or sign up</h3>
-              <p className="src" style={{ margin: "0 0 6px" }}>New or returning, it's the same: we email you a one-tap link. No password.</p>
-              <div className="row">
-                <input type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} />
-                <button className="go" disabled={!email} onClick={send}>Email me a link</button>
-              </div>
-              {msg && <p className="muted">{msg}</p>}
-              <div className="row" style={{ marginTop: 10 }}>
-                {!a.guest && <button className="tab" onClick={() => { a.continueAsGuest(); onClose && onClose(); }}>Continue as guest</button>}
-                <button className="tab" onClick={enterDemo} style={{ background: "var(--warn)", color: "#1a1200", borderColor: "var(--warn)" }}>▶ Try demo</button>
-              </div>
-              <p className="src" style={{ marginTop: 6 }}>Guest keeps everything on this device. Demo loads a sample family so you can see Karl in action.</p>
-            </>
-          ) : (
-            <p className="src">{a.ready ? <>Sign-in isn't configured on this deployment yet; your profile is saved on this device. <a href="#" onClick={(e) => { e.preventDefault(); enterDemo(); }}>Try the demo user</a>.</> : "Loading…"}</p>
-          )}
-        </div>
-      </div>
-    </div>
+        <section className="acct-group">
+          <h3>Home</h3>
+          <AddressInput value={f.address || f.neighborhood || ""}
+            onChange={(v) => setF((x) => ({ ...x, address: v, neighborhood: "" }))}
+            onPick={(label, at) => setF((x) => ({ ...x, address: label, neighborhood: "", ...(at || {}) }))} />
+        </section>
+
+        <section className="acct-group">
+          <h3>Household</h3>
+          <Field label="Your first name"><input autoComplete="given-name" value={f.name || ""} onChange={set("name")} /></Field>
+          <Field label="Who's at home, and what they need" hint="For example: 2 kids, a dog, a wheelchair, insulin in the fridge, no car.">
+            <textarea rows={3} value={f.needs || ""} onChange={set("needs")} />
+          </Field>
+          <Field label="Groups you belong to" hint="For example: school parents, building group.">
+            <input value={f.communities || ""} onChange={set("communities")} />
+          </Field>
+        </section>
+
+        <section className="acct-group">
+          <h3>Alerts and answers</h3>
+          <Field label="Language Karl answers in">
+            <select value={f.language || "English"} onChange={set("language")}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
+          </Field>
+        </section>
+
+        <p className="field-h">
+          Your address and household details are sent to Karl&apos;s online services, including AI and web search, when he checks alerts, builds plans and answers questions.{" "}
+          {a.demo ? "Demo details are removed from this device when you exit." : a.user ? "They are saved on this device and in your account." : "They are saved on this device."}
+        </p>
+        <WalletLine />
+
+        {!signingIn && signInBlock}
+        <section className="acct-group">
+          {a.demo ? <>
+            <p>You&apos;re the demo user. Changes are removed when you exit.</p>
+            <button type="button" className="btn" onClick={exitDemo}>Exit demo</button>
+          </> : a.user ? <>
+            <p>Signed in as <b>{a.user.email}</b>. Your profile is kept on every device.</p>
+            <button type="button" className="btn" onClick={a.signOut}>Sign out</button>
+          </> : !a.enabled && (a.ready ? <>
+            <p className="muted">Sign-in isn&apos;t available here. Your profile stays saved on this device.</p>
+            <button type="button" className="linkish" onClick={enterDemo}>Try the demo</button>
+          </> : <p className="muted" role="status">Loading sign-in…</p>)}
+        </section>
+      </Dialog>
+      {asking && <Confirm title="Discard changes?" body="Your profile changes haven't been saved." yes="Discard" onYes={() => onClose?.()} onClose={() => setAsking(false)} />}
+    </>
   );
 }

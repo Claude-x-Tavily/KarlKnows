@@ -9,6 +9,7 @@ export async function GET() {
     const points = await sbGet("community_checkin_heat?select=*");
     return Response.json({ points }, { headers: { "Cache-Control": "public, max-age=15, s-maxage=15" } });
   } catch (e) {
-    return Response.json({ points: [], error: String(e.message || e) });
+    console.error("heat:", e.message);
+    return Response.json({ points: [], error: "Couldn't load neighbor check-ins just now." }, { headers: { "Cache-Control": "no-store" } });
   }
 }

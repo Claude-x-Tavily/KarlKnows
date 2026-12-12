@@ -5,7 +5,7 @@ import { recall, remember } from "@/lib/memory";
 import { getConditions } from "@/lib/conditions";
 import { GET as alertsGET } from "../alerts/route";
 import { GET as floodGET } from "../flood/route";
-import { GET as powerGET } from "../power/route";
+import { POST as powerPOST } from "../power/route";
 import { POST as briefingPOST } from "../briefing/route";
 import { POST as rumorPOST } from "../rumor/route";
 import { POST as checkonPOST } from "../checkon/route";
@@ -23,25 +23,25 @@ const post = async (h, path, body) =>
   (await h(new Request(BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))).json();
 
 const TOOLS = [
-  { name: "quakes_and_tides", label: "USGS quakes + NOAA tides", description: "Live USGS earthquakes within 100 km of SF in the last 7 days (magnitude, place, time) and NOAA San Francisco tide predictions (highs/lows, next 72h). Use for 'was that a quake?', aftershocks, 'when is high tide?', king tides and coastal flooding timing.",
+  { name: "quakes_and_tides", label: "Quakes and tides", description: "Live USGS earthquakes within 100 km of SF in the last 7 days (magnitude, place, time) and NOAA San Francisco tide predictions (highs/lows, next 72h). Use for 'was that a quake?', aftershocks, 'when is high tide?', king tides and coastal flooding timing.",
     input_schema: { type: "object", properties: {} } },
   { name: "karl_memory", label: "Karl's memory", description: "Karl's memory for this person and their area: their past questions and answers, what neighbors recently asked, past risk briefings for the area, recent community rumor checks, and the street's real history of flooding/outages (Tavily). Call it in your first round for anything about their home or area.",
     input_schema: { type: "object", properties: { area: { type: "string", description: "street address or neighborhood" } } } },
-  { name: "tavily_search", label: "Tavily search", description: "Search the live web with Tavily. Use for anything current or specific not covered by the other tools. Returns titles, urls, snippets and a short answer.",
+  { name: "tavily_search", label: "Web search", description: "Search the live web with Tavily. Use for anything current or specific not covered by the other tools. Returns titles, urls, snippets and a short answer.",
     input_schema: { type: "object", properties: { query: { type: "string" }, topic: { type: "string", enum: ["general", "news"] }, time_range: { type: "string", enum: ["day", "week", "month", "year"] } }, required: ["query"] } },
-  { name: "tavily_extract", label: "Tavily extract", description: "Read the full text of up to 3 web pages (official SF pages, news articles) to confirm details before you rely on them.",
+  { name: "tavily_extract", label: "Reading pages", description: "Read the full text of up to 3 web pages (official SF pages, news articles) to confirm details before you rely on them.",
     input_schema: { type: "object", properties: { urls: { type: "array", items: { type: "string" }, maxItems: 3 } }, required: ["urls"] } },
-  { name: "tavily_research", label: "Tavily deep research", description: "Slow (30-50s) multi-source deep research report. Only use for broad questions that need synthesis across many sources, never for quick facts.",
+  { name: "tavily_research", label: "Deeper research", description: "Slow (30-50s) multi-source deep research report. Only use for broad questions that need synthesis across many sources, never for quick facts.",
     input_schema: { type: "object", properties: { question: { type: "string" } }, required: ["question"] } },
-  { name: "sf_live_alerts", label: "Live SF alerts (NWS + news)", description: "Current official NWS alerts and last-24h emergency news for San Francisco, triaged by severity.",
+  { name: "sf_live_alerts", label: "Live SF alerts", description: "Current official NWS alerts and last-24h emergency news for San Francisco, triaged by severity.",
     input_schema: { type: "object", properties: {} } },
   { name: "flood_outlook", label: "Flood watch", description: "NWS forecast plus recent reporting: SF flood risk, hotspots and flood prep actions (sandbags etc).",
     input_schema: { type: "object", properties: {} } },
-  { name: "power_outages", label: "Power watcher (PG&E)", description: "Current or recent PG&E power outages in SF, optionally near an area.",
+  { name: "power_outages", label: "Power outages", description: "Current or recent PG&E power outages in SF, optionally near an area.",
     input_schema: { type: "object", properties: { area: { type: "string" } } } },
   { name: "home_risk_briefing", label: "Home risk briefing", description: "Hazards (quake, liquefaction, tsunami, flood, heat) for an SF address or neighborhood, a go-bag checklist and nearest shelters/help with map points.",
     input_schema: { type: "object", properties: { address: { type: "string" } }, required: ["address"] } },
-  { name: "check_rumor", label: "Rumor vs real", description: "Fact-check a claim the user heard against official sources and news. Returns a verdict with evidence.",
+  { name: "check_rumor", label: "Rumor or real", description: "Fact-check a claim the user heard against official sources and news. Returns a verdict with evidence.",
     input_schema: { type: "object", properties: { claim: { type: "string" } }, required: ["claim"] } },
   { name: "check_on_person", label: "Check on someone", description: "Check conditions near a loved one's SF address given their needs; returns status, a checklist, help services and a ready-to-send SMS.",
     input_schema: { type: "object", properties: { name: { type: "string" }, address: { type: "string" }, needs: { type: "string" } }, required: ["name", "address"] } },
@@ -77,7 +77,7 @@ async function runTool(name, input, ctx) {
     }
     case "sf_live_alerts": return get(alertsGET, `/api/alerts?lang=${encodeURIComponent(lang)}`);
     case "flood_outlook": return get(floodGET, `/api/flood?lang=${encodeURIComponent(lang)}`);
-    case "power_outages": return get(powerGET, `/api/power?lang=${encodeURIComponent(lang)}&area=${encodeURIComponent(input.area || "")}`);
+    case "power_outages": return post(powerPOST, "/api/power", { lang, area: input.area || "" });
     case "home_risk_briefing": return post(briefingPOST, "/api/briefing", { address: input.address, lang });
     case "check_rumor": return post(rumorPOST, "/api/rumor", { claim: input.claim, lang });
     case "check_on_person": return post(checkonPOST, "/api/checkon", { ...input, lang });
@@ -86,13 +86,15 @@ async function runTool(name, input, ctx) {
   }
 }
 
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
 function summarize(name, r) {
   if (!r) return "no result";
-  if (r.error) return "error: " + String(r.error).slice(0, 80);
-  if (name === "tavily_search") return `${(r.results || []).length} results`;
-  if (name === "quakes_and_tides") return `${r.quakes?.error ? "quakes unavailable" : `${r.quakes?.count ?? 0} quakes in 7 days${r.quakes?.largest ? `, largest M${r.quakes.largest.mag}` : ""}`} · ${r.tides?.error ? "tides unavailable" : `${r.tides?.predictions?.length || 0} tide times`}`;
-  if (name === "karl_memory") return `${r.yourPastQuestions?.length || 0} of your past questions · ${r.pastRiskBriefingsForArea?.length || 0} past briefings nearby · ${r.neighborsRecentlyAsked?.length || 0} neighbor questions · ${r.streetHistory?.sources?.length || 0} history sources`;
-  if (name === "tavily_extract") return `read ${r.length} page${r.length === 1 ? "" : "s"}`;
+  if (r.error) return "couldn't check";
+  if (name === "tavily_search") return plural((r.results || []).length, "result");
+  if (name === "quakes_and_tides") return `${r.quakes?.error ? "quakes unavailable" : `${plural(r.quakes?.count ?? 0, "quake")} in 7 days${r.quakes?.largest ? `, largest M${r.quakes.largest.mag}` : ""}`} · ${r.tides?.error ? "tides unavailable" : plural(r.tides?.predictions?.length || 0, "tide time")}`;
+  if (name === "karl_memory") return `${plural(r.yourPastQuestions?.length || 0, "past question")} · ${plural(r.pastRiskBriefingsForArea?.length || 0, "past briefing")} nearby · ${plural(r.neighborsRecentlyAsked?.length || 0, "neighbor question")} · ${plural(r.streetHistory?.sources?.length || 0, "history source")}`;
+  if (name === "tavily_extract") return `read ${plural(r.length, "page")}`;
   return r.headline || r.verdict || r.status || r.risk || (r.summary || "").slice(0, 90) || "done";
 }
 
@@ -140,7 +142,7 @@ async function claudeTurn(system, messages, onText) {
 }
 
 export async function POST(req) {
-  const { question, history = [], profile = {}, people = [], simulatedAlert = null, owner = "" } = await req.json();
+  const { question, history = [], profile = {}, people = [], simulatedAlert = null, owner = "", demo = false } = await req.json();
   const area = profile.address || profile.neighborhood || "";
   const lang = profile.language || "English";
   const now = new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "full", timeStyle: "short" });
@@ -167,11 +169,12 @@ Treat it as the current situation for this drill and plan around it, but label i
 - Karl has memory: call karl_memory in your FIRST round (alongside other tools) and weave in what's relevant, e.g. "Last time you asked about…", "Neighbors in the Marina have been asking about…", "In the Jan 2023 storms, streets near you flooded (source)". Only cite street history the sources support.
 - Prefer the Karl tools for SF alerts/flood/power/home risk/rumors/people/aftermath; use tavily_search + tavily_extract for anything else. Avoid tavily_research unless truly needed (slow).
 - Only state facts the tools returned. Cite sources inline as markdown links. If nothing current is reported, say so plainly.
+- The alert level from sf_live_alerts is set by official rules: report it as given, and never treat its "news" items as alerts.
 - If sf_live_alerts fails or returns nwsUnavailable, say National Weather Service alerts couldn't be checked and link https://www.weather.gov/mtr/. Never tell them it is all clear.
 
 ANSWER FORMAT (for tool-backed answers; markdown, under ~170 words, in ${lang}):
-- Start with a bold one-line bottom line for THIS person.
-- Then "**What this means for you**" (2-4 bullets tied to their home and needs), then "**Do now**" (numbered, max 4 concrete steps), then sources.
+- Start with a bold one-line bottom line for THIS person: the action first, then the reason.
+- Then "**Do now**" (numbered, max 4 concrete steps), then "**Why**" (2-3 short bullets tied to their home and needs), then sources.
 - If someone in their circle may be affected, say who and suggest checking on them.
 - If there is immediate danger to life, the first line tells them to call 911.`;
 
@@ -201,7 +204,10 @@ ANSWER FORMAT (for tool-backed answers; markdown, under ~170 words, in ${lang}):
               const id = ++n, t0 = Date.now();
               send({ t: "step", id, tool: u.name, label: LABEL[u.name] || u.name, input: u.input });
               let out;
-              try { out = await Promise.race([runTool(u.name, u.input, ctx), new Promise((_, rej) => setTimeout(() => rej(new Error("timed out, answer without it")), TOOL_TIMEOUT_MS))]); } catch (e) { out = { error: String(e.message || e) }; }
+              try { out = await Promise.race([runTool(u.name, u.input, ctx), new Promise((_, rej) => setTimeout(() => rej(new Error("timed out, answer without it")), TOOL_TIMEOUT_MS))]); } catch (e) {
+                console.error("ask tool", u.name, e.message);
+                out = { error: "This check didn't finish. Answer without it and say what couldn't be checked." };
+              }
               send({ t: "step_done", id, ms: Date.now() - t0, summary: summarize(u.name, out), ok: !out?.error, data: u.name === "check_on_person" || u.name === "home_risk_briefing" ? { home: out?.home, places: out?.places } : undefined });
               return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(out).slice(0, 9000) };
             })
@@ -209,9 +215,10 @@ ANSWER FORMAT (for tool-backed answers; markdown, under ~170 words, in ${lang}):
           msgs.push({ role: "user", content: results });
         }
         send({ t: "done", steps: n });
-        if (!simulatedAlert) await remember({ area, owner, q: question, a: finalText });
+        if (!simulatedAlert && !demo) await remember({ area, owner, q: question, a: finalText });
       } catch (e) {
-        send({ t: "error", error: String(e.message || e) });
+        console.error("ask:", e);
+        send({ t: "error", error: "Karl couldn't finish that answer. Please ask again in a moment." });
       }
       controller.close();
     },

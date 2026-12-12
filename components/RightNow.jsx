@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { api } from "@/lib/client";
+import { Icon, Loading, Src, count } from "@/components/ui";
 
 const KEY = "karl:/api/conditions";
 const REFRESH_MS = 5 * 60000;
@@ -19,14 +21,8 @@ function useConditions() {
   useEffect(() => {
     let dead = false;
     async function load() {
-      let next;
-      try {
-        const r = await fetch("/api/conditions");
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        next = await r.json();
-      } catch (e) {
-        next = { quakes: { error: String(e) }, tides: { error: String(e) } };
-      }
+      const r = await api("/api/conditions", undefined, { timeout: 15000 });
+      const next = r.error ? { quakes: { error: r.error }, tides: { error: r.error } } : r;
       if (dead) return;
       let saved = null;
       try { saved = JSON.parse(localStorage[KEY]); } catch {}
@@ -41,44 +37,53 @@ function useConditions() {
   return data;
 }
 
-const Stale = ({ at }) => <p className="muted">⚠ Couldn&apos;t refresh. Showing data from {when(at)}.</p>;
+const USGS = "https://earthquake.usgs.gov/earthquakes/map/";
+const NOAA = "https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=9414290";
+
+const Stale = ({ at }) => <p className="note warn" role="status"><Icon name="alert" /><span>Couldn&apos;t refresh. Showing data from {when(at)}.</span></p>;
 
 function Quakes({ q }) {
-  if (q.error) return <p className="muted">Couldn&apos;t reach USGS. This doesn&apos;t mean there were no quakes. <a className="src" href="https://earthquake.usgs.gov/earthquakes/map/" target="_blank" rel="noreferrer">↗ Check USGS</a></p>;
+  if (q.error) return <p role="status">Couldn&apos;t reach the U.S. Geological Survey. This doesn&apos;t mean there were no quakes. <Src url={USGS} label="Check USGS" /></p>;
   return (
     <>
       {q.stale && <Stale at={q.at} />}
       {q.count === 0 ? <p>No magnitude 1.5+ quakes within 100 km in the past 7 days.</p> : (
         <>
-          <p><b>{q.count}</b> in the past 7 days within 100 km. Largest: <b>M{q.largest.mag.toFixed(1)}</b>, {q.largest.place}.</p>
-          {q.latest.map((e) => (
-            <div key={e.id} style={{ margin: "6px 0" }}>
-              <b>M{e.mag.toFixed(1)}</b> {e.place} <span className="muted">· {when(e.time)}</span>{" "}
-              <a className="src" href={e.url} target="_blank" rel="noreferrer">↗ USGS</a>
-            </div>
-          ))}
+          <p><b>{count(q.count, "quake")}</b> in the past 7 days within 100 km. Largest: <b>M{q.largest.mag.toFixed(1)}</b>, {q.largest.place}.</p>
+          <ul className="act-rows">
+            {q.latest.map((e) => (
+              <li key={e.id}>
+                <b>M{e.mag.toFixed(1)}</b> {e.place} <span className="muted">· {when(e.time)}</span>{" "}
+                <Src url={e.url} label="USGS" />
+              </li>
+            ))}
+          </ul>
         </>
       )}
-      <p className="muted">Recent quakes only, not an early warning.</p>
+      <p className="field-h">Source: U.S. Geological Survey. Recent quakes only, not an early warning.</p>
+      {q.count === 0 && <Src url={USGS} label="USGS" />}
     </>
   );
 }
 
 function Tides({ t }) {
-  const source = <a className="src" href="https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=9414290" target="_blank" rel="noreferrer">↗ NOAA</a>;
-  if (t.error) return <p className="muted">Couldn&apos;t reach NOAA tide predictions. {source}</p>;
+  if (t.error) return <p role="status">Couldn&apos;t reach the NOAA tide predictions. <Src url={NOAA} label="Check NOAA" /></p>;
   const next = t.predictions.filter((p) => p.time > Date.now()).slice(0, 4);
   return (
     <>
       {t.stale && <Stale at={t.at} />}
-      {next.length === 0 ? <p className="muted">No upcoming tides in the saved data.</p> :
-        next.map((p) => (
-          <div key={p.time} style={{ margin: "6px 0" }}>
-            <span className={"pill " + (p.type === "high" ? "info" : "unverified")}>{p.type}</span>{" "}
-            <b>{p.feet.toFixed(1)} ft</b> <span className="muted">· {when(p.time)}</span>
-          </div>
-        ))}
-      <p className="muted">Predicted tide above mean lower low water. Rain and storm surge can push water higher. {source}</p>
+      {next.length === 0 ? <p className="muted">No upcoming tides in the saved data.</p> : (
+        <ul className="act-rows">
+          {next.map((p) => (
+            <li key={p.time}>
+              <span className={"pill " + (p.type === "high" ? "info" : "unverified")}>{p.type} tide</span>{" "}
+              <b>{p.feet.toFixed(1)} ft</b> <span className="muted">· {when(p.time)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="field-h">Source: NOAA predicted tide above mean lower low water. Rain and storm surge can push water higher.</p>
+      <Src url={NOAA} label="NOAA" />
     </>
   );
 }
@@ -86,14 +91,14 @@ function Tides({ t }) {
 export function RightNow() {
   const d = useConditions();
   return (
-    <section className="grid" style={{ margin: "0 0 16px" }} aria-label="Right now in San Francisco">
+    <section className="act grid" aria-label="Right now in San Francisco">
       <div className="card">
         <h3>Recent quakes</h3>
-        {d ? <Quakes q={d.quakes} /> : <p className="spin">Checking USGS…</p>}
+        {d ? <Quakes q={d.quakes} /> : <Loading label="Checking for quakes" />}
       </div>
       <div className="card">
         <h3>Next tides</h3>
-        {d ? <Tides t={d.tides} /> : <p className="spin">Checking NOAA…</p>}
+        {d ? <Tides t={d.tides} /> : <Loading label="Checking tides" />}
       </div>
     </section>
   );

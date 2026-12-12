@@ -1,0 +1,63 @@
+/* act screens: help bar, my people, power, recovery, claim, scam, Ask Karl, conditions */
+
+/* shared: 44px targets and tidy lists */
+.act a.src,.act summary{min-height:44px}
+.act .tel{display:inline;padding:12px 2px}
+.act summary{padding:10px 0;cursor:pointer;font-weight:700}
+.act h4{margin:var(--s3) 0 var(--s1)}
+.act .note{margin:0}
+.act-sec{border-top:1px solid var(--line);padding-top:var(--s4);margin-top:var(--s4)!important}
+.act-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:var(--s3);align-items:start}
+.act-inline{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--s2)}
+.act-inline>.field{flex:1 1 220px}
+.act-rows{list-style:none;margin:var(--s2) 0;padding:0}
+.act-rows>li{margin:0;padding:var(--s2) 0;max-width:none;overflow-wrap:anywhere}
+.act-rows>li+li{border-top:1px solid var(--line)}
+.act-quote{border-left:4px solid var(--line-2);padding-left:var(--s3);white-space:pre-wrap;overflow-wrap:anywhere}
+.act-more{margin:var(--s2) 0 0}
+
+/* Call 911 / Get help bar */
+.help-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4);padding:var(--s2) 0}
+.help-bar.high{padding:var(--s3) var(--s4);border:2px solid var(--bad-fill);border-radius:var(--r);background:var(--bad-tint)}
+.help-level{display:flex;align-items:center;gap:var(--s2);margin:0;color:var(--bad-ink);font-size:var(--fs-l);font-weight:700}
+.help-actions{display:flex;flex-wrap:wrap;gap:var(--s2);flex:1 1 260px;}
+.help-actions>*{flex:1 1 120px;max-width:220px}
+.help-911{color:var(--bad-ink)}
+.help-person{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3)}
+.help-person>b{flex:1;min-width:96px}
+
+/* my people */
+.person-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.person-head h3{margin:0}
+.person-remove{margin-left:auto}
+
+/* power */
+.power-figure b{font-family:var(--display);font-size:var(--fs-xxl);margin-right:var(--s1)}
+
+/* claim */
+.timeline{list-style:none;margin:var(--s2) 0;padding:0}
+.timeline>li{margin:0;padding:0 0 var(--s4) var(--s4);border-left:2px solid var(--line-2);position:relative}
+.timeline>li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.timeline>li:last-child{padding-bottom:0}
+.claim-area{border:0;margin:var(--s2) 0;padding:0;min-width:0}
+.claim-area legend{font-weight:700;padding:0}
+.claim-photo{position:relative}
+.claim-photo:focus-within{outline:3px solid var(--info);outline-offset:2px}
+.claim-thumb{width:64px;height:64px;object-fit:cover;border-radius:var(--r-s);flex:none}
+.claim-entry{display:flex;align-items:center;gap:var(--s3)}
+.claim-entry>div{flex:1;min-width:0}
+
+/* Ask Karl */
+.ask-profile{gap:0 var(--s2)}
+.ask-log{display:flex;flex-direction:column;gap:var(--s4);max-height:520px;overflow-y:auto}
+.ask-turn{display:flex;flex-direction:column;gap:var(--s2)}
+.ask-q{align-self:flex-end;max-width:88%;margin:0;padding:var(--s2) var(--s4);border-radius:var(--r);background:var(--teal-tint);overflow-wrap:anywhere}
+.ask-a{overflow-wrap:anywhere}
+.ask-checks{list-style:none;padding:0;font-size:var(--fs-s)}
+.ask-row{display:flex;gap:var(--s2);margin-top:var(--s1)}
+.ask-box{display:flex;align-items:center;flex:1;min-width:0;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface)}
+.ask-box:focus-within{outline:3px solid var(--info);outline-offset:1px}
+.ask-box input,.ask-box input:focus{border:0;background:transparent;outline:none}
+.ask-mic{margin-right:var(--s1)}
+.act .ask-mic[aria-pressed="true"]{background:var(--teal);color:var(--on-teal)}
+.act .btn.ask-suggest{font-weight:400;text-align:left;justify-content:flex-start}

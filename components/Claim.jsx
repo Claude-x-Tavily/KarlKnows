@@ -1,31 +1,32 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { useEffect, useState } from "react";
-import { Steps } from "@/components/Features";
-import { Via } from "@/components/Tavily";
+import { langCode } from "@/lib/speech";
+import { useCopy } from "@/components/People";
+import { Confirm, Empty, ErrorNote, Field, Icon, Loading, PhoneText, Src, count } from "@/components/ui";
 
-const Src = ({ url }) => {
-  try { return <a className="src" href={url} target="_blank" rel="noreferrer">↗ {new URL(url).hostname.replace("www.", "")}</a>; } catch { return null; }
-};
 const KEY = "kk-claim";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 const daysLeft = (date, days) => Math.ceil((Date.parse(date) + days * 864e5 - Date.now()) / 864e5);
-const dueOn = (date, days) => new Date(Date.parse(date) + days * 864e5).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const dueOn = (date, days) => new Date(Date.parse(date) + days * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const money = (n) => "$" + n.toLocaleString("en-US");
 
 // Shrink photos so ~50 fit in localStorage. Photos never leave the device.
 function thumb(file) {
   return new Promise((res) => {
     const img = new Image();
+    const url = URL.createObjectURL(file);
     img.onload = () => {
       const s = Math.min(1, 480 / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = img.width * s; c.height = img.height * s;
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
       res(c.toDataURL("image/jpeg", 0.6));
     };
-    img.onerror = () => res(null);
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    img.src = url;
   });
 }
 
@@ -35,25 +36,40 @@ export function ClaimHelper({ lang }) {
   const [log, setLog] = useState([]);
   const [checked, setChecked] = useState({});
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
   const [msg, setMsg] = useState("");
+  const [status, setStatus] = useState("");
   const [f, setF] = useState({ item: "", value: "", note: "" });
+  const [itemError, setItemError] = useState("");
   const [photo, setPhoto] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [copy, copied] = useCopy();
+  const itemRef = useRef(null);
 
   useEffect(() => { const d = load(); if (d.s) setS(d.s); if (d.kit) setKit(d.kit); setLog(d.log || []); setChecked(d.checked || {}); }, []);
+  // Merge with what is stored, so a slow kit request can't overwrite entries added meanwhile.
   const persist = (patch) => {
-    try { localStorage.setItem(KEY, JSON.stringify({ s, kit, log, checked, ...patch })); setMsg(""); }
-    catch { setMsg("Phone storage is full. Download your inventory and delete some photos."); }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...load(), s, ...patch })); setMsg(""); }
+    catch { setMsg("This phone's storage is full. Download your inventory, then remove some photos."); }
   };
   async function build() {
-    setBusy(true); setKit(null);
-    const k = await api("/api/claim", { hazard: s.hazard, housing: s.housing, insured: s.insured, lang }).catch((e) => ({ error: String(e) }));
-    setKit(k); setBusy(false); if (!k.error) persist({ kit: k, s });
+    setBusy(true); setFailed("");
+    const k = await api("/api/claim", { hazard: s.hazard, housing: s.housing, insured: s.insured, lang });
+    setBusy(false);
+    if (k.error) return setFailed(k.error); // keep the kit already on screen
+    const next = { ...k, lang };
+    setKit(next); persist({ kit: next });
+    setStatus("Your claim kit is ready. Deadlines are listed first.");
   }
-  async function addEntry() {
-    const e = { id: Date.now(), at: new Date().toISOString(), item: f.item, value: Number(f.value) || 0, note: f.note, photo };
-    const next = [e, ...log]; setLog(next); setF({ item: "", value: "", note: "" }); setPhoto(null); persist({ log: next });
+  function addEntry(e) {
+    e.preventDefault();
+    if (!f.item.trim()) { setItemError("Name the item or room first."); return itemRef.current?.focus(); }
+    const entry = { id: Date.now(), at: new Date().toISOString(), item: f.item, value: Number(f.value.replace(/[$,\s]/g, "")) || 0, note: f.note, photo };
+    const next = [entry, ...log];
+    setLog(next); setF({ item: "", value: "", note: "" }); setPhoto(null); persist({ log: next });
+    setStatus(`${entry.item} added to your damage log.`);
   }
-  const del = (id) => { const n = log.filter((x) => x.id !== id); setLog(n); persist({ log: n }); };
+  const del = (x) => { const n = log.filter((y) => y.id !== x.id); setLog(n); persist({ log: n }); setStatus(`${x.item} removed.`); };
   const tick = (k) => { const n = { ...checked, [k]: !checked[k] }; setChecked(n); persist({ checked: n }); };
   const total = log.reduce((a, x) => a + x.value, 0);
   function csv() {
@@ -62,96 +78,168 @@ export function ClaimHelper({ lang }) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([body], { type: "text/csv" })); a.download = "karl-claim-inventory.csv"; a.click();
   }
-  const summary = () => `Damage log (${s.hazard}, ${s.date}). ${log.length} items, total about $${total.toLocaleString()}.\n` + log.slice().reverse().map((x) => `- ${new Date(x.at).toLocaleString()}: ${x.item}${x.value ? ` ($${x.value})` : ""}${x.note ? ` – ${x.note}` : ""}`).join("\n");
+  const summary = () => `Damage log (${s.hazard}, ${s.date}). ${count(log.length, "item")}, total about ${money(total)}.\n` + log.slice().reverse().map((x) => `- ${new Date(x.at).toLocaleString()}: ${x.item}${x.value ? ` (${money(x.value)})` : ""}${x.note ? ` – ${x.note}` : ""}`).join("\n");
+
+  const code = langCode(kit?.lang);
+  const deadlines = [...(kit?.deadlines || [])].sort((a, b) => (a.days ?? Infinity) - (b.days ?? Infinity));
+  const select = (k) => ({ value: s[k], onChange: (e) => setS({ ...s, [k]: e.target.value }) });
 
   return (
-    <div>
-      <p className="muted">Karl tells you what to document, who to notify and by when, from FEMA, SBA, insurance and California sources. Your photos and log stay on this device.</p>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <select value={s.hazard} onChange={(e) => setS({ ...s, hazard: e.target.value })} aria-label="What happened"><option value="flood">Flood</option><option value="earthquake">Earthquake</option><option value="fire or smoke">Fire or smoke</option><option value="power outage food spoilage">Power outage</option></select>
-        <select value={s.housing} onChange={(e) => setS({ ...s, housing: e.target.value })} aria-label="Housing"><option value="renter">I rent</option><option value="homeowner">I own</option></select>
-        <select value={s.insured} onChange={(e) => setS({ ...s, insured: e.target.value })} aria-label="Insured"><option value="yes">Insured</option><option value="no">Not insured</option><option value="not sure">Not sure</option></select>
-        <input type="date" value={s.date} max={today()} onChange={(e) => setS({ ...s, date: e.target.value })} aria-label="Date of damage" />
-        <button className="go" disabled={busy} onClick={build}>{busy ? "Karl is reading FEMA…" : kit ? "Rebuild kit" : "Build my claim kit"}</button>
+    <div className="act stack">
+      <p>Find your deadlines and who to tell, and keep a record of the damage.</p>
+      <div className="act-fields">
+        <Field label="What happened?"><select {...select("hazard")}><option value="flood">Flood</option><option value="earthquake">Earthquake</option><option value="fire or smoke">Fire or smoke</option><option value="power outage food spoilage">Power outage</option></select></Field>
+        <Field label="Do you rent or own?"><select {...select("housing")}><option value="renter">I rent</option><option value="homeowner">I own</option></select></Field>
+        <Field label="Insurance"><select {...select("insured")}><option value="yes">Insured</option><option value="no">Not insured</option><option value="not sure">Not sure</option></select></Field>
+        <Field label="Date of damage"><input type="date" max={today()} {...select("date")} /></Field>
       </div>
-      {busy && <Steps steps={["Tavily search: FEMA, SBA, insurance and CA sources only", "Tavily extract: reading the claim guides", "Tavily search: your rights as a " + s.housing, "Claude: building your kit with citations"]} />}
-      {kit?.error && <p>Error: {kit.error}</p>}
+      <button type="button" className="go" disabled={busy} onClick={build}>{busy ? "Building your kit…" : kit ? "Rebuild my claim kit" : "Build my claim kit"}</button>
+      <p className="field-h">Building the kit sends what happened, rent or own, and insurance to AI and web search services. Your photos and damage log stay on this device.</p>
+      <p className="sr" role="status">{busy ? "Building your claim kit." : status}</p>
+      {busy && <><p className="field-h">Reading FEMA, SBA and California guidance. This can take up to a minute.</p><Loading label="Building your claim kit" lines={3} /></>}
+      {failed && <ErrorNote onRetry={build}>{failed}</ErrorNote>}
+
       {kit && !kit.error && (
-        <div className="grid">
-          <div className="card">
-            <h3>Deadlines</h3>
-            <p>{kit.summary}</p>
-            {(kit.deadlines || []).map((d, i) => {
-              const left = d.days != null ? daysLeft(s.date, d.days) : null;
-              return <div key={i} style={{ margin: "8px 0" }}>{left != null && <span className={"pill " + (left < 0 ? "false" : left <= 14 ? "warning" : "confirmed")}>{left < 0 ? "passed" : left + " days left"}</span>} <b>{d.label}</b>{d.days != null && <span className="muted"> · due {dueOn(s.date, d.days)}</span>} <Src url={d.source} /></div>;
-            })}
-            {!(kit.deadlines || []).length && <p className="muted">No deadline found in the sources. Ask your insurer today.</p>}
-            <h3 style={{ marginTop: 14 }}>Who to notify</h3>
-            {(kit.notify || []).map((n, i) => <div key={i} style={{ margin: "6px 0" }}><b>{n.who}</b> — {n.how} <Src url={n.source} /></div>)}
-            <h3 style={{ marginTop: 14 }}>Tips</h3><ul>{(kit.tips || []).map((t, i) => <li key={i}>{t}</li>)}</ul>
-            <p className="muted">Not legal advice. Confirm deadlines with your insurer or FEMA.</p>
-          </div>
-          <div className="card">
-            <h3>What to capture</h3>
-            {(kit.capture || []).map((c, i) => (
-              <div key={i} style={{ margin: "6px 0" }}><b>{c.area}</b>
-                {(c.items || []).map((it, j) => { const k = i + ":" + j; return <label key={j} style={{ display: "block" }}><input type="checkbox" style={{ minWidth: 0, flex: "none" }} checked={!!checked[k]} onChange={() => tick(k)} /> {it}</label>; })}
-              </div>
+        <div className="card">
+          <h3>Deadlines</h3>
+          {deadlines.length ? (
+            <ol className="timeline">
+              {deadlines.map((d, i) => {
+                const left = d.days != null && s.date ? daysLeft(s.date, d.days) : null;
+                return (
+                  <li key={i}>
+                    {left != null && <><span className={"pill " + (left < 0 ? "false" : left <= 14 ? "warning" : "confirmed")}>{left < 0 ? "Deadline passed" : count(left, "day") + " left"}</span> <b>Due {dueOn(s.date, d.days)}</b></>}
+                    <div lang={code}>{d.label}</div>
+                    <Src url={d.source} />
+                  </li>
+                );
+              })}
+            </ol>
+          ) : <p>No deadline was found. Ask your insurer today.</p>}
+          {kit.summary && <p lang={code}>{kit.summary}</p>}
+          <p className="field-h">Not legal advice. Confirm deadlines with your insurer or FEMA.</p>
+
+          {(kit.notify || []).length > 0 && <>
+            <h3 className="act-sec">Who to tell</h3>
+            <ul className="act-rows" lang={code}>{kit.notify.slice(0, 5).map((n, i) => <li key={i}><b>{n.who}</b><div><PhoneText>{n.how}</PhoneText></div><Src url={n.source} /></li>)}</ul>
+          </>}
+
+          {(kit.capture || []).length > 0 && <>
+            <h3 className="act-sec">What to photograph and keep</h3>
+            {kit.capture.map((c, i) => (
+              <fieldset key={i} className="claim-area" lang={code}>
+                <legend>{c.area}</legend>
+                {(c.items || []).map((it, j) => { const k = i + ":" + j; return <label key={j} className="check"><input type="checkbox" checked={!!checked[k]} onChange={() => tick(k)} /><span>{it}</span></label>; })}
+              </fieldset>
             ))}
-            {kit.letter && <><h3 style={{ marginTop: 14 }}>Draft notice</h3>
-              <p style={{ background: "var(--fog)", padding: 10, borderRadius: 10, whiteSpace: "pre-wrap" }}>{kit.letter}</p>
-              <button className="tab" onClick={() => navigator.clipboard?.writeText(kit.letter)}>Copy</button></>}
-            <Via t={kit.tavily} />
-          </div>
+          </>}
+
+          {kit.letter && <>
+            <h3 className="act-sec">Draft notice</h3>
+            <p className="act-quote" lang={code}>{kit.letter}</p>
+            <button type="button" className="btn" onClick={() => copy(kit.letter)}><Icon name="clipboard" />Copy notice</button>
+          </>}
+
+          {(kit.tips || []).length > 0 && <>
+            <h3 className="act-sec">Tips</h3>
+            <ul lang={code}>{kit.tips.slice(0, 5).map((t, i) => <li key={i}><PhoneText>{t}</PhoneText></li>)}</ul>
+          </>}
         </div>
       )}
-      <div className="card" style={{ marginTop: 14 }}>
-        <h3>My damage log {log.length > 0 && <span className="muted">· {log.length} items · about ${total.toLocaleString()}</span>}</h3>
-        <div className="row" style={{ marginBottom: 10 }}>
-          <input placeholder="Item or room, e.g. living room sofa" value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} />
-          <input style={{ maxWidth: 110, minWidth: 90 }} inputMode="decimal" placeholder="Value $" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
-          <input placeholder="Note (brand, age, receipt?)" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
-          <label className="tab" style={{ cursor: "pointer" }}>{photo ? "📷 added" : "📷 Photo"}<input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => e.target.files[0] && setPhoto(await thumb(e.target.files[0]))} /></label>
-          <button className="go" disabled={!f.item} onClick={addEntry}>Add</button>
-        </div>
-        {msg && <p className="banner warning">{msg}</p>}
-        {log.map((x) => (
-          <div key={x.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
-            {x.photo && <img src={x.photo} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 8 }} />}
-            <div style={{ flex: 1 }}><b>{x.item}</b>{x.value ? ` · $${x.value}` : ""}<div className="muted">{new Date(x.at).toLocaleString()}{x.note ? " · " + x.note : ""}</div></div>
-            <button className="tab" onClick={() => del(x.id)} aria-label={"Remove " + x.item}>✕</button>
+
+      <div className="card stack">
+        <h3>My damage log{log.length > 0 && <span className="muted"> · {count(log.length, "item")}, about {money(total)}</span>}</h3>
+        <form className="stack" onSubmit={addEntry} noValidate>
+          <div className="act-fields">
+            <Field label="Item or room" error={itemError}><input ref={itemRef} value={f.item} aria-invalid={!!itemError} onChange={(e) => { setF({ ...f, item: e.target.value }); setItemError(""); }} /></Field>
+            <Field label="Value in dollars (optional)"><input inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field>
+            <Field label="Note (optional)" hint="Brand, age, receipt"><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
           </div>
-        ))}
-        {log.length > 0 && <div className="row" style={{ marginTop: 10 }}><button className="tab" onClick={csv}>Download inventory (CSV)</button><button className="tab" onClick={() => navigator.clipboard?.writeText(summary())}>Copy summary</button></div>}
+          {photo && (
+            <div className="cluster">
+              <img className="claim-thumb" src={photo} alt="Photo chosen for this entry" />
+              <button type="button" className="btn" onClick={() => setPhoto(null)}>Remove photo</button>
+            </div>
+          )}
+          <div className="cluster">
+            <label className="btn claim-photo">
+              <Icon name="camera" />{photo ? "Change photo" : "Add photo"}
+              <input type="file" accept="image/*" capture="environment" className="sr" onChange={async (e) => {
+                const file = e.target.files[0];
+                e.target.value = "";
+                if (!file) return;
+                const t = await thumb(file);
+                setPhoto(t);
+                setStatus(t ? "Photo chosen." : "That file couldn't be read as a photo.");
+                setMsg(t ? "" : "That file couldn't be read as a photo.");
+              }} />
+            </label>
+            <button type="submit" className="go">Add to log</button>
+          </div>
+        </form>
+        {msg && <p className="note warn" role="alert"><Icon name="alert" /><span>{msg}</span></p>}
+        {log.length === 0 ? (
+          <Empty action={<button type="button" className="btn" onClick={() => itemRef.current?.focus()}>Add the first item</button>}>Nothing logged yet. Record damaged items before you clean up or throw them out.</Empty>
+        ) : (
+          <ul className="act-rows">
+            {log.map((x) => (
+              <li key={x.id} className="claim-entry">
+                {x.photo && <img className="claim-thumb" src={x.photo} alt={`Photo of ${x.item}`} />}
+                <div><b>{x.item}</b>{x.value ? ` · ${money(x.value)}` : ""}<div className="muted">{new Date(x.at).toLocaleString("en-US")}{x.note ? " · " + x.note : ""}</div></div>
+                <button type="button" className="btn quiet icon-only" onClick={() => setRemoving(x)} aria-label={`Remove ${x.item}`}><Icon name="trash" /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {log.length > 0 && <div className="cluster"><button type="button" className="btn" onClick={csv}>Download inventory (CSV)</button><button type="button" className="btn" onClick={() => copy(summary())}>Copy summary</button></div>}
       </div>
+      {removing && <Confirm title={`Remove ${removing.item}?`} body="This entry and its photo are deleted from this device." yes="Remove entry" onYes={() => del(removing)} onClose={() => setRemoving(null)} />}
+      {copied}
     </div>
   );
 }
 
-const VERDICT = { "likely-scam": "emergency", risky: "warning", "looks-ok": "confirmed", unknown: "unverified" };
+const VERDICT = { "likely-scam": ["false", "Likely a scam"], risky: ["warning", "Risky"], "looks-ok": ["confirmed", "Looks OK, still verify"], unknown: ["unverified", "Not sure"] };
 export function ScamCheck({ lang }) {
   const [offer, setOffer] = useState("");
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState(null);
-  async function go() { setBusy(true); setR(null); setR(await api("/api/scam", { offer, lang }).catch((e) => ({ error: String(e) }))); setBusy(false); }
+  const short = offer.trim().length < 8;
+  async function go(e) {
+    e?.preventDefault();
+    if (short || busy) return;
+    setBusy(true); setR(null);
+    const res = await api("/api/scam", { offer, lang });
+    setR({ ...res, _lang: lang }); setBusy(false);
+  }
+  const [tone, word] = VERDICT[r?.verdict] || VERDICT.unknown;
+  const code = langCode(r?._lang);
+  const list = (xs) => <ul lang={code}>{xs.slice(0, 5).map((x, i) => <li key={i}><PhoneText>{x}</PhoneText></li>)}</ul>;
   return (
-    <div>
-      <p className="muted">Paste a text, flyer or phone pitch from a contractor, "FEMA agent" or lender. Karl checks it against CSLB, the Attorney General, the FTC and FEMA.</p>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <textarea rows={3} placeholder='e.g. "A man at my door says he is with FEMA and needs $300 cash today to speed up my flood grant"' value={offer} onChange={(e) => setOffer(e.target.value)} />
-        <button className="go" disabled={busy || offer.length < 8} onClick={go}>{busy ? "Checking…" : "Scam or legit?"}</button>
+    <div className="act stack">
+      <form className="stack" onSubmit={go}>
+        <Field label="Paste the message or describe the offer" hint={'For example: "A man at my door says he is with FEMA and wants $300 cash to speed up my grant."'}>
+          <textarea rows={4} value={offer} onChange={(e) => setOffer(e.target.value)} />
+        </Field>
+        <button type="submit" className="go" disabled={busy || short}>{busy ? "Checking…" : "Check for a scam"}</button>
+        <p className="field-h">The text is sent to Karl and to AI and web search services. Remove account numbers and other private details first.</p>
+      </form>
+      {busy && <><p className="field-h">Checking official consumer protection sources. This can take up to a minute.</p><Loading label="Checking for a scam" lines={3} /></>}
+      {r?.error && <ErrorNote onRetry={go}>{r.error}</ErrorNote>}
+      <div role="status">
+        {r && !r.error && (
+          <div className="card">
+            <span className={"pill verdict " + tone}>{word}</span>
+            {r.why && <p lang={code}><PhoneText>{r.why}</PhoneText></p>}
+            {(r.doInstead || []).length > 0 && <><h3 className="act-sec">Do this instead</h3>{list(r.doInstead)}</>}
+            {(r.redFlags || []).length > 0 && <><h3 className="act-sec">Warning signs</h3>{list(r.redFlags)}</>}
+            {(r.check || []).length > 0 && <>
+              <h3 className="act-sec">Check it yourself</h3>
+              <ul className="act-rows">{r.check.slice(0, 5).map((c, i) => <li key={i}><Src url={c.url} label={c.label} /></li>)}</ul>
+            </>}
+          </div>
+        )}
       </div>
-      {busy && <Steps steps={["Tavily search: CSLB, Attorney General, FTC, FEMA only", "Tavily extract: reading the rules", "Tavily search: scam warnings in the Bay Area this month", "Verdict"]} />}
-      {r?.error && <p>Error: {r.error}</p>}
-      {r && !r.error && (
-        <div className="grid">
-          <div className="card"><span className={"pill " + (VERDICT[r.verdict] || "info")}>{(r.verdict || "").replace("-", " ")}</span><p>{r.why}</p>
-            <h3>Red flags</h3><ul>{(r.redFlags || []).map((x, i) => <li key={i}>{x}</li>)}</ul></div>
-          <div className="card"><h3>Do this instead</h3><ul>{(r.doInstead || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
-            {(r.check || []).map((c, i) => <div key={i}><b>{c.label}</b> <Src url={c.url} /></div>)}
-            <Via t={r.tavily} /></div>
-        </div>
-      )}
     </div>
   );
 }

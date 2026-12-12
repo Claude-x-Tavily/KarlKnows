@@ -2,12 +2,15 @@
 import { useEffect, useState } from "react";
 import "@/app/community.css";
 import { DRIVES, WELCOME_COINS, findDrive, encodeDrive, decodeDrive } from "@/lib/drives";
+import { Icon, Field, Empty, count } from "@/components/ui";
 
-// Karl Coins wallet + community help drives. Karl Coins are a DEMO currency: no real money moves.
+// Practice points wallet + community help drives. Points are not money: nothing is collected.
+// (Storage keys and lib names still say "coins"/"wallet" so saved data keeps working.)
 const isDemo = () => { try { return localStorage.getItem("karl-demo") === "1"; } catch { return false; } };
 const wkey = () => (isDemo() ? "kk-wallet-demo" : "kk-wallet");
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); window.dispatchEvent(new Event("kk-wallet")); } catch {} };
+const num = (n) => Number(n || 0).toLocaleString("en-US");
 
 function loadWallet() {
   let w = read(wkey(), null);
@@ -31,8 +34,8 @@ export function WalletLine() {
   if (!w) return null;
   return (
     <div className="wallet">
-      <span className="coin">K</span>
-      <div><b>{w.balance.toLocaleString()} Karl Coins</b><div className="muted small">Demo currency, no real money. Everyone starts with {WELCOME_COINS}. Use them to back neighborhood drives.</div></div>
+      <b>{num(w.balance)} practice points</b>
+      <span className="muted small">Not money. Use them to try backing a neighborhood drive.</span>
     </div>
   );
 }
@@ -56,15 +59,18 @@ function give(d, amount, name) {
   return true;
 }
 
-// Compact card used inside the Neighbors view.
+// Nobody is verified yet, so there is no verified badge. Built-in examples say they are samples.
+const Status = ({ d }) => <span className={"pill " + (d.sample ? "info" : "unverified")}>{d.sample ? "Sample drive" : "Not verified"}</span>;
+
+// Compact row used inside the Neighbors view.
 export function DriveCard({ d, onOpen }) {
   const s = useDriveState(d);
   const pct = Math.min(100, Math.round((s.raised / d.goal) * 100));
   return (
-    <button className="drive-card" onClick={onOpen}>
-      <span className="cm-av">{d.emoji || "💛"}</span>
-      <span className="drive-card-t"><b>{d.title}</b><span className="muted small">{d.verified && <span className="verified">✔ Verified</span>} {d.organizer}</span>
-        <span className="bar"><i style={{ width: pct + "%" }} /></span><span className="small"><b>{s.raised.toLocaleString()}</b> of {d.goal.toLocaleString()} coins · {pct}%</span></span>
+    <button type="button" className="drive-card" onClick={onOpen}>
+      <span className="cm-av"><Icon name="shield" /></span>
+      <span className="drive-card-t"><b>{d.title}</b><span className="muted small"><Status d={d} /> {d.organizer}</span>
+        <span className="bar" aria-hidden="true"><i style={{ width: pct + "%" }} /></span><span className="small"><b>{num(s.raised)}</b> of {num(d.goal)} points ({pct}%)</span></span>
     </button>
   );
 }
@@ -75,38 +81,39 @@ export function DrivesPanel({ communityId, name, open }) {
   useEffect(() => { const r = () => setList([...(isDemo() ? DRIVES : []), ...myDrives()].filter((d) => d.community_id === communityId)); r(); window.addEventListener("kk-wallet", r); return () => window.removeEventListener("kk-wallet", r); }, [communityId]);
   return (
     <div className="drives">
-      <div className="cm-skills-h"><b className="small">💛 Help drives</b><button className="linkish small" onClick={() => setMaking(!making)}>{making ? "Close" : "＋ Start a drive"}</button></div>
+      <div className="cm-sub-h"><h4>Help drives</h4>{(list.length > 0 || making) && <button type="button" className="linkish" aria-expanded={making} onClick={() => setMaking(!making)}>{making ? "Close" : "Start a drive"}</button>}</div>
       {making && <CreateDrive communityId={communityId} community={name} done={(d) => { setMaking(false); open(d); }} />}
-      {list.length === 0 && !making && <p className="muted small">No drives yet. Verified organizers can raise coins, supplies and volunteers for the neighborhood.</p>}
+      {list.length === 0 && !making && <Empty action={<button type="button" className="btn" onClick={() => setMaking(true)}>Start a drive</button>}>No drives yet. Start one to ask neighbors for supplies or volunteers.</Empty>}
       {list.map((d) => <DriveCard key={d.id} d={d} onOpen={() => open(d)} />)}
     </div>
   );
 }
 
 function CreateDrive({ communityId, community, done }) {
-  const [verified, setVerified] = useState(false);
   const [f, setF] = useState({ title: "", story: "", goal: 2000, needs: "" });
-  useEffect(() => { setVerified(read("kk-verified", false)); }, []);
-  if (!verified) return (
-    <div className="drive-verify">
-      <p className="small">Drives are led by verified organizers so donors know who they're backing.</p>
-      <button className="go sm" onClick={() => { write("kk-verified", true); setVerified(true); }}>✔ Verify me as an organizer</button>
-      <p className="muted small">Mock verification for now: a real version checks ID and a community reference.</p>
-    </div>
-  );
-  const prof = read("karl-profile", {});
+  const [error, setError] = useState("");
   return (
-    <form className="drive-form" onSubmit={(e) => {
-      e.preventDefault(); if (!f.title.trim()) return;
-      const d = { id: communityId + "-" + Date.now().toString(36), community_id: communityId, emoji: "💛", title: f.title.trim(), story: f.story.trim(), goal: Math.max(100, Number(f.goal) || 1000),
-        organizer: prof.name || "Neighbor", org: community, verified: true, raised: 0, supporters: 0, needs: f.needs.split(",").map((x) => x.trim()).filter(Boolean).map((label) => ({ label, want: 5, have: 0 })), updates: [], recent: [], created: Date.now() };
+    <form className="drive-form" noValidate onSubmit={(e) => {
+      e.preventDefault(); if (!f.title.trim()) return setError("Add a title so neighbors know what this is for.");
+      const prof = read("karl-profile", {});
+      const d = { id: communityId + "-" + Date.now().toString(36), community_id: communityId, title: f.title.trim(), story: f.story.trim(), goal: Math.max(100, Number(f.goal) || 1000),
+        organizer: prof.name || "Neighbor", org: community, raised: 0, supporters: 0, needs: f.needs.split(",").map((x) => x.trim()).filter(Boolean).map((label) => ({ label, want: 5, have: 0 })), updates: [], recent: [], created: Date.now() };
       saveMyDrive(d); done(d);
     }}>
-      <input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="What are you raising for? e.g. Generators for our block" />
-      <textarea rows={3} value={f.story} onChange={(e) => setF({ ...f, story: e.target.value })} placeholder="Why it matters, who it helps, what the coins buy" />
-      <label className="small">Goal (Karl Coins)<input type="number" min="100" value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })} /></label>
-      <input value={f.needs} onChange={(e) => setF({ ...f, needs: e.target.value })} placeholder="Also need (comma separated): volunteers Sat AM, truck, sandbags" />
-      <button className="go sm">Create drive and get share link</button>
+      <p className="muted small">Drives are marked "Not verified". Anyone with the share link can read what you write here, including your profile name.</p>
+      <Field label="What is the drive for?" hint="For example: generators for our block" error={error}>
+        <input value={f.title} maxLength={120} onChange={(e) => { setF({ ...f, title: e.target.value }); setError(""); }} />
+      </Field>
+      <Field label="Why it matters" hint="Who it helps and what is needed">
+        <textarea rows={3} value={f.story} maxLength={2000} onChange={(e) => setF({ ...f, story: e.target.value })} />
+      </Field>
+      <Field label="Goal in practice points">
+        <input type="number" inputMode="numeric" min="100" value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })} />
+      </Field>
+      <Field label="Also needed (optional)" hint="Separate with commas: volunteers Saturday morning, truck, sandbags">
+        <input value={f.needs} onChange={(e) => setF({ ...f, needs: e.target.value })} />
+      </Field>
+      <button className="btn primary">Create drive</button>
     </form>
   );
 }
@@ -118,43 +125,58 @@ export function DriveView({ id, encoded, embedded, onBack }) {
   const s = useDriveState(d);
   const w = useWallet();
   const [amt, setAmt] = useState(50);
-  const [msg, setMsg] = useState("");
-  const [copied, setCopied] = useState(false);
-  if (!d) return <div className="card"><h3>Drive not found</h3><p className="muted">This link may be incomplete. Ask the organizer to share it again.</p><a className="go" href="/">Open Karl Knows</a></div>;
+  const [msg, setMsg] = useState(null); // {ok, text}
+  const [share, setShare] = useState(null); // "copied" | link to copy by hand
+  const back = onBack && <button type="button" className="linkish drive-back" onClick={onBack}><Icon name="back" /> Back to neighbors</button>;
+  // Inside Neighbors the page already has its h1, so headings move down a level.
+  const H1 = embedded ? "h3" : "h1";
+  const H2 = embedded ? "h4" : "h2";
+  if (!d) return <article className="drive">{back}<Empty action={<a className="btn primary" href="/">Open Karl Knows</a>}>Drive not found. This link may be incomplete, so ask the organizer to share it again.</Empty></article>;
   const pct = Math.min(100, Math.round((s.raised / d.goal) * 100));
-  const name = read("karl-profile", {}).name || "You";
-  async function share() {
+  async function doShare() {
     const url = shareUrl(d);
-    try { if (navigator.share) await navigator.share({ title: d.title, text: `Help ${d.org}: ${d.title}`, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } } catch {}
+    try {
+      if (navigator.share) await navigator.share({ title: d.title, text: `Help drive: ${d.title}`, url });
+      else { await navigator.clipboard.writeText(url); setShare("copied"); setTimeout(() => setShare(null), 4000); }
+    } catch (e) { if (e?.name !== "AbortError") setShare(url); }
   }
+  function backIt() {
+    const name = read("karl-profile", {}).name || "You";
+    setMsg(give(d, amt, name) ? { ok: true, text: `Thank you. You backed this with ${amt} points.` } : { ok: false, text: "You don't have enough points. Pick a smaller amount." });
+  }
+  const supporters = [...s.gifts, ...(d.recent || [])].slice(0, 6);
   return (
     <article className="drive">
-      {onBack && <button className="linkish small" onClick={onBack}>← Back to neighbors</button>}
-      <div className="demo-money">🪙 Karl Coins are a demo currency. No real money is collected.{d.sample && " This is a sample drive for the demo."}</div>
-      <div className="drive-h"><span className="drive-emoji">{d.emoji || "💛"}</span><div><h1>{d.title}</h1>
-        <p className="muted">{d.verified && <span className="verified">✔ Verified organizer</span>} <b>{d.organizer}</b> · {d.org}</p></div></div>
+      {back}
+      <p className="note warn"><Icon name="info" /><span>Practice points are not money and nothing is collected. {d.sample ? "This is a sample drive for the demo." : "This drive is not verified. Check who is behind it before you give time or supplies."}</span></p>
+      <header className="drive-h">
+        <H1>{d.title}</H1>
+        <p className="muted"><Status d={d} /> <b>{d.organizer}</b>{d.org ? " · " + d.org : ""}</p>
+      </header>
       <div className="drive-grid">
         <div>
           <p className="drive-story">{d.story}</p>
-          {(d.needs || []).length > 0 && <><h3>Also needed</h3>{d.needs.map((n, i) => { const v = !!s.vol[i]; const have = n.have + (v ? 1 : 0); return (
-            <div key={i} className="need"><div><b>{n.label}</b><div className="bar sm"><i style={{ width: Math.min(100, (have / n.want) * 100) + "%" }} /></div><span className="muted small">{have} of {n.want}</span></div>
-              <button className={"tab" + (v ? " on" : "")} onClick={() => write(vkey(d.id), { ...s.vol, [i]: !v })}>{v ? "✓ You're in" : "I can help"}</button></div>); })}</>}
-          {(d.updates || []).length > 0 && <><h3>Updates</h3>{d.updates.map((u, i) => <div key={i} className="upd"><span className="muted small">{u.at}</span><p>{u.text}</p></div>)}</>}
+          {(d.needs || []).length > 0 && <section><H2>Also needed</H2>{d.needs.map((n, i) => { const v = !!s.vol[i]; const have = n.have + (v ? 1 : 0); return (
+            <div key={i} className="need"><div><b>{n.label}</b><div className="bar sm" aria-hidden="true"><i style={{ width: Math.min(100, (have / n.want) * 100) + "%" }} /></div><span className="muted small">{have} of {n.want}</span></div>
+              <button type="button" className="btn" aria-pressed={v} onClick={() => write(vkey(d.id), { ...s.vol, [i]: !v })}>{v && <Icon name="check" />}{v ? "You're in" : "I can help"}<span className="sr">: {n.label}</span></button></div>); })}</section>}
+          {(d.updates || []).length > 0 && <section><H2>Updates</H2>{d.updates.map((u, i) => <div key={i} className="upd"><span className="muted small">{u.at}</span><p>{u.text}</p></div>)}</section>}
         </div>
         <aside className="drive-side card">
-          <div className="drive-raised"><b>{s.raised.toLocaleString()}</b> <span className="muted">of {d.goal.toLocaleString()} Karl Coins</span></div>
-          <div className="bar big"><i style={{ width: pct + "%" }} /></div>
-          <div className="muted small">{pct}% · {s.supporters} supporters</div>
-          <div className="amts">{[25, 50, 100, 250].map((a) => <button key={a} className={"tab" + (amt === a ? " on" : "")} onClick={() => setAmt(a)}>{a}</button>)}</div>
-          <button className="go" style={{ width: "100%" }} onClick={() => { if (give(d, amt, name)) setMsg(`Thank you! You backed this with ${amt} coins.`); else setMsg("Not enough coins in your wallet."); }}>Back with {amt} coins</button>
-          {msg && <p className="small" style={{ color: "var(--ok)" }}>{msg}</p>}
-          {w && <p className="muted small">Your wallet: {w.balance.toLocaleString()} coins</p>}
-          <button className="ghost" style={{ width: "100%", marginTop: 8 }} onClick={share}>{copied ? "✓ Link copied" : "🔗 Share this drive"}</button>
-          <h4 className="small" style={{ margin: "14px 0 4px" }}>Recent supporters</h4>
-          {[...s.gifts, ...(d.recent || [])].slice(0, 6).map((g, i) => <div key={i} className="small sup"><span>{g.name}</span><b>{g.amount}</b></div>)}
+          <div className="drive-raised"><b>{num(s.raised)}</b> <span className="muted">of {num(d.goal)} practice points</span></div>
+          <div className="bar big" aria-hidden="true"><i style={{ width: pct + "%" }} /></div>
+          <div className="muted small">{pct}% · {count(s.supporters, "supporter")}</div>
+          <div className="amts" role="group" aria-label="Points to give">{[25, 50, 100, 250].map((a) => <button type="button" key={a} className="btn" aria-pressed={amt === a} onClick={() => { setAmt(a); setMsg(null); }}>{a}</button>)}</div>
+          <button type="button" className="btn primary block" onClick={backIt}>Back with {amt} points</button>
+          <p className={"drive-msg" + (msg && !msg.ok ? " bad" : "")} role="status">{msg?.text}</p>
+          {w && <p className="muted small">You have {num(w.balance)} practice points.</p>}
+          <button type="button" className="btn block" onClick={doShare}>Share this drive</button>
+          <p className="small" role="status">{share === "copied" ? "Link copied." : ""}</p>
+          {share && share !== "copied" && <Field label="Couldn't copy. Select and copy this link"><input readOnly value={share} onFocus={(e) => e.target.select()} /></Field>}
+          {supporters.length > 0 && <><H2 className="drive-sup-h">Recent supporters</H2>
+            {supporters.map((g, i) => <div key={i} className="small sup"><span>{g.name}</span><b>{num(g.amount)}</b></div>)}</>}
         </aside>
       </div>
-      {!embedded && <p className="center small" style={{ marginTop: 20 }}><a href="/">Karl Knows · Prepared before. Helped after.</a></p>}
+      {!embedded && <p className="center small drive-foot"><a className="linkish" href="/">Karl Knows · Prepared before. Helped after.</a></p>}
     </article>
   );
 }

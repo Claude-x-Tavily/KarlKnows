@@ -1,4 +1,4 @@
-import { cachedRoute, getFromBody } from "@/lib/cache";
+import { cachedRoute, fail } from "@/lib/cache";
 import { searchAndExtract, sourcesBlock, tavilySearch } from "@/lib/tavily";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
@@ -14,7 +14,7 @@ async function rawPOST(req) {
       tavilySearch(`San Francisco Bay Area disaster scam warning fake FEMA contractor`, { topic: "news", time_range: "month", max_results: 4 }).catch(() => ({ results: [] })),
     ]);
     const tavily = [
-      { api: "search", what: "consumer-protection rules, trusted domains only (CSLB, AG, FTC, FEMA…)", n: (rules.search.results || []).length },
+      { api: "search", what: "consumer-protection rules from official sites (CSLB, AG, FTC, FEMA)", n: (rules.search.results || []).length },
       { api: "extract", what: "full text of top 3 pages", n: rules.extracted.length },
       { api: "search", what: "local scam warnings, last month", n: (news.results || []).length },
     ];
@@ -27,9 +27,7 @@ async function rawPOST(req) {
     out.check = (out.check || []).filter((c) => known.has(c.url));
     return Response.json({ ...out, tavily });
   } catch (e) {
-    console.error(e);
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    return fail(e);
   }
 }
-export const POST = cachedRoute(rawPOST, { method: "POST", ttl: 3600, cdnMaxAge: 0 });
-export const GET = getFromBody(POST);
+export const POST = cachedRoute(rawPOST, { ttl: 3600 });
