@@ -83,6 +83,9 @@ const LOCAL_HELP = [
   { name: "PG&E outages / gas smell", tel: "18007435002" },
   { name: "Disability & Aging Services (DAS)", tel: "4153556700" },
   { name: "211 Bay Area (food, shelter, help)", tel: "211" },
+  { name: "Report street flooding / sewer backup (311)", tel: "311" },
+  { name: "SF Fire NERT neighborhood volunteers", tel: "4159702024" },
+  { name: "Red Cross Bay Area (shelter)", tel: "4154278000" },
 ];
 
 export function TapForHelp({ alerts, onGoPeople }) {

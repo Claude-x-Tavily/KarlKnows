@@ -91,3 +91,4 @@ footer p{margin:0}
   .card{padding:16px;border-radius:18px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.pill.outdated,.outdated{background:#b07cff;color:#fff}

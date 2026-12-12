@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Logo from "@/components/Logo";
 import dynamic from "next/dynamic";
 import { CAMS } from "@/lib/cams";
-import { Flood, Power, CheckOn, OfflinePlan, saveOffline } from "@/components/Features";
+import { Flood, Power, CheckOn, OfflinePlan, saveOffline, Steps } from "@/components/Features";
 import { People, TapForHelp } from "@/components/People";
 
 const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
@@ -68,7 +68,7 @@ function Prepare({ lang, setPoints }) {
         <input placeholder="Your SF address or neighborhood (e.g. 2400 Mission St, Marina, Sunset)" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
         <button className="go" disabled={busy} onClick={go}>{busy ? "Karl is researching…" : "Build my plan"}</button>
       </div>
-      {busy && <p className="spin">Searching hazard maps, SF72 and DEM pages with Tavily, then reading them…</p>}
+      {busy && <Steps steps={["Tavily search: hazard maps for your area", "Tavily search: shelters and cooling centers nearby", "Tavily extract: reading SF72, DEM and USGS pages", "Claude: writing your plan with citations", "Mapping places near you"]} />}
       {plan?.error && <p>Error: {plan.error}</p>}
       {plan && !plan.error && (
         <div className="grid">
@@ -107,6 +107,7 @@ function Rumor({ lang }) {
         <input placeholder='Heard something? e.g. "BART is shut down after the quake"' value={claim} onChange={(e) => setClaim(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
         <button className="go" disabled={busy || !claim} onClick={go}>{busy ? "Checking…" : "Rumor or real?"}</button>
       </div>
+      {busy && <Steps steps={["Tavily search: official and news sources from the past week", "Tavily extract: reading the top pages", "Claude: checking dates and comparing to official sources", "Verdict"]} />}
       {r?.error && <p>Error: {r.error}</p>}
       {r && !r.error && (
         <div className="card">

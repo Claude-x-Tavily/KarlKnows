@@ -1,4 +1,5 @@
 import { searchAndExtract, sourcesBlock } from "@/lib/tavily";
+import { factsBlock } from "@/lib/sfFacts";
 import { dbInsert } from "@/lib/db";
 import { askClaudeJSON, hasClaude, langLine } from "@/lib/claude";
 
@@ -14,10 +15,10 @@ export async function POST(req) {
     );
     if (!hasClaude())
       return Response.json({ demo: true, verdict: "unverified", explanation: search.answer, sources: search.results });
-    const sys = `You are Karl's rumor-vs-reality checker for San Francisco. Judge the claim ONLY against the sources. Prefer official sources (sf.gov, sfdem.org, SF72, NWS, PG&E, BART, SFMTA, Caltrans, CHP). If sources don't clearly settle it, say "unverified". ${langLine(lang)}`;
+    const sys = `You are Karl's rumor-vs-reality checker for San Francisco. Judge the claim ONLY against the sources. Prefer official sources (sf.gov, sfdem.org, SF72, NWS, PG&E, BART, SFMTA, Caltrans, CHP). Today is ${new Date().toDateString()}. If the claim describes "right now" but the only evidence is from days or weeks ago and the situation has ended, say "outdated" and give the date of the evidence. If sources don't clearly settle it, say "unverified". ${langLine(lang)}`;
     const out = await askClaudeJSON(
       sys,
-      `CLAIM: "${claim}"\n\nSOURCES:\n${sourcesBlock(search, extracted)}\n\nReturn JSON: {"verdict":"confirmed|false|unverified|partly-true","explanation":"2-3 sentences","whatToDo":"one sentence","evidence":[{"quote":"short quote","url":"","official":true}]}`
+      `CLAIM: "${claim}"\n\nVERIFIED LOCAL FACTS:\n${factsBlock()}\n\nSOURCES:\n${sourcesBlock(search, extracted)}\n\nReturn JSON: {"verdict":"confirmed|false|outdated|unverified|partly-true","explanation":"2-3 sentences","whatToDo":"one sentence","evidence":[{"quote":"short quote","url":"","official":true}]}`
     );
     await dbInsert("rumor_checks", { claim, verdict: out.verdict, explanation: out.explanation, evidence: out.evidence });
     return Response.json(out);
