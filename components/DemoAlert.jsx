@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useAccount } from "@/components/Account";
 
 // Alerting: browser notifications when the alert level rises, plus a clearly-labelled DEMO trigger.
 const RANK = { "all-clear": 0, advisory: 1, warning: 2, emergency: 3 };
@@ -43,18 +44,21 @@ export function AlertWatcher({ alerts }) {
 }
 
 // Small control strip: turn on notifications + simulate a flood warning (also via ?demo=flood).
+// Simulated alerts are for the demo user only; real and guest users only ever see real alerts.
 export function AlertControls({ area, setAlerts, goAct }) {
+  const { demo } = useAccount() || {};
   const [perm, setPerm] = useState("default");
   const [active, setActive] = useState(false);
+  useEffect(() => { if (typeof Notification !== "undefined") setPerm(Notification.permission); }, []);
   useEffect(() => {
-    if (typeof Notification !== "undefined") setPerm(Notification.permission);
-    if (new URLSearchParams(location.search).get("demo") === "flood") setTimeout(trigger, 1500);
-  }, []); // eslint-disable-line
+    if (demo && new URLSearchParams(location.search).get("demo") === "flood") setTimeout(trigger, 1500);
+  }, [demo]); // eslint-disable-line
   async function enable() {
     if (typeof Notification === "undefined") return setPerm("unsupported");
     setPerm(await Notification.requestPermission());
   }
   function trigger() {
+    if (!demo) return;
     const a = demoFloodAlert(area);
     setAlerts(a);
     setActive(true);
@@ -66,8 +70,8 @@ export function AlertControls({ area, setAlerts, goAct }) {
     <div className="row" style={{ gap: 8, justifyContent: "center", margin: "6px 0", fontSize: 13 }}>
       {perm !== "granted" && perm !== "unsupported" && <button className="tab" onClick={enable}>🔔 Turn on alerts</button>}
       {perm === "granted" && <span className="muted">🔔 Alerts on</span>}
-      {!active ? <button className="tab" onClick={trigger} title="Simulates a flood warning for the demo">🧪 Simulate flood warning</button>
-        : <button className="tab" onClick={clear}>✕ End demo</button>}
+      {demo && (!active ? <button className="tab" onClick={trigger} title="Simulates a flood warning for the demo user">🧪 Simulate flood warning</button>
+        : <button className="tab" onClick={clear}>✕ End simulation</button>)}
     </div>
   );
 }
