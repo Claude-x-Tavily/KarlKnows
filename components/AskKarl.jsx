@@ -153,50 +153,65 @@ export function AskKarl({ setPoints, alerts }) {
     setBusy(false);
   }
 
+  const endRef = useRef(null);
+  useEffect(() => { if (turns.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [turns]);
+  const Steps = ({ t, live }) => {
+    if (!t.steps.length && !t.thoughts.length) return null;
+    const running = t.steps.filter((s) => s.state === "run").length;
+    return (
+      <details open={live} style={{ fontSize: 13, margin: "0 0 6px" }}>
+        <summary className="muted" style={{ cursor: "pointer" }}>
+          {running ? <span className="spin">⚙️ Checking {running} live source{running === 1 ? "" : "s"}…</span> : <>⚙️ {t.steps.length} live check{t.steps.length === 1 ? "" : "s"} · {(Math.max(0, ...t.steps.map((s) => s.ms || 0)) / 1000).toFixed(1)}s · Claude + Tavily</>}
+        </summary>
+        {t.thoughts.map((th, i) => <div key={"t" + i} className="muted" style={{ fontStyle: "italic", margin: "4px 0" }}>💭 {th}</div>)}
+        {t.steps.map((s) => (
+          <div key={s.id} style={{ padding: "3px 0" }}>
+            {s.state === "run" ? "⏳" : s.state === "ok" ? "✅" : "⚠️"} {ICON[s.tool] || "🔧"} <b>{s.label}</b>
+            {s.ms != null && <span className="src"> · {(s.ms / 1000).toFixed(1)}s</span>}
+            {s.summary && <span className="src"> → {s.summary}</span>}
+          </div>
+        ))}
+      </details>
+    );
+  };
+  const bubble = { padding: "10px 14px", borderRadius: 18, maxWidth: "88%", lineHeight: 1.45 };
   return (
     <div>
       <div className="card" id="ask-karl" style={{ borderColor: "var(--accent)" }}>
-        <h3>🧠 Ask Karl <span className="muted" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· an agent that plans, checks live sources, and answers for you</span></h3>
+        <style>{`@keyframes kkdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}.kkdots i{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin:0 2px;animation:kkdot 1s infinite}.kkdots i:nth-child(2){animation-delay:.15s}.kkdots i:nth-child(3){animation-delay:.3s}.kkcur::after{content:"▍";animation:p 1s infinite;margin-left:2px}`}</style>
+        <h3>🧠 Ask Karl <span className="muted" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· your sidekick checks live sources and answers for your family</span></h3>
         <ProfileChip />
+        {turns.length > 0 && (
+          <div style={{ maxHeight: 520, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, margin: "6px 0 12px", padding: "4px 2px" }}>
+            {turns.map((t, k) => {
+              const live = busy && k === turns.length - 1;
+              return (
+                <div key={k} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ ...bubble, alignSelf: "flex-end", background: "var(--accent)", color: "#fff", borderBottomRightRadius: 6 }}>{t.q}</div>
+                  <div style={{ ...bubble, alignSelf: "flex-start", background: "var(--fog, rgba(127,127,127,.12))", border: "1px solid var(--line)", borderBottomLeftRadius: 6, width: "88%" }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Karl {t.answer && !t.error && !live && <ReadAloud parts={[t.answer]} lang={lang} style={{ float: "right", fontSize: 12, padding: "2px 10px" }} />}</div>
+                    <Steps t={t} live={live} />
+                    {t.error && <p>⚠️ {t.error}</p>}
+                    {t.answer ? <div className={live ? "kkcur" : ""}><Md text={t.answer} /></div> : !t.error && <span className="kkdots muted" aria-label="Karl is typing"><i /><i /><i /></span>}
+                  </div>
+                </div>
+              );
+            })}
+            <div ref={endRef} />
+          </div>
+        )}
         <div className="row">
           {canListen && <button id="ask-mic" className="tab" onClick={listen} title="Talk to Karl" aria-label="Talk to Karl" style={listening ? { background: "var(--bad)", color: "#fff", borderColor: "var(--bad)", animation: "p 1.2s infinite" } : {}}>{listening ? "● Listening…" : "🎙️"}</button>}
-          <input placeholder={listening ? "Listening… ask Karl out loud" : "Ask anything, or tap 🎙️ and just talk"} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
+          <input placeholder={listening ? "Listening… ask Karl out loud" : turns.length ? "Reply to Karl…" : "Ask anything, or tap 🎙️ and just talk"} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
           <button className="tab" onClick={toggleTalk} title={talk ? "Karl reads answers aloud" : "Karl stays quiet"} aria-label="Toggle spoken answers">{talk ? "🔊" : "🔈"}</button>
-          <button className="go" disabled={busy || !q.trim()} onClick={() => ask()}>{busy ? "Karl is working…" : "Ask Karl"}</button>
+          <button className="go" disabled={busy || !q.trim()} onClick={() => ask()}>{busy ? "…" : "Send"}</button>
         </div>
-        {turns.length === 0 && (
+        {!busy && (
           <div className="row" style={{ marginTop: 10 }}>
-            {(alerts?.demo ? SUGGEST_ALERT : SUGGEST).map((s) => <button key={s} className="tab" style={{ fontWeight: 400, fontSize: 13 }} onClick={() => ask(s)}>{s}</button>)}
+            {(alerts?.demo ? SUGGEST_ALERT : SUGGEST).filter((x) => !turns.some((t) => t.q === x)).slice(0, turns.length ? 3 : 6).map((x) => <button key={x} className="tab" style={{ fontWeight: 400, fontSize: 13 }} onClick={() => ask(x)}>{x}</button>)}
           </div>
         )}
       </div>
-
-      {turns.map((t, k) => (
-        <div key={k} className="grid" style={{ marginTop: 14, gridTemplateColumns: "minmax(0,1fr) minmax(0,1.6fr)" }}>
-          <div className="card">
-            <h3>Karl's steps</h3>
-            <p style={{ margin: "0 0 8px" }}>❓ <b>{t.q}</b></p>
-            {t.thoughts.map((th, i) => <div key={"t" + i} className="muted" style={{ fontStyle: "italic", margin: "6px 0" }}>💭 {th}</div>)}
-            {t.steps.map((s) => (
-              <div key={s.id} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
-                <div>
-                  {s.state === "run" ? <span className="spin">⏳</span> : s.state === "ok" ? "✅" : "⚠️"} {ICON[s.tool] || "🔧"} <b>{s.label}</b>
-                  {s.ms != null && <span className="src"> · {(s.ms / 1000).toFixed(1)}s</span>}
-                </div>
-                {s.input && Object.keys(s.input).length > 0 && <div className="src" style={{ wordBreak: "break-word" }}>{Object.values(s.input).map((v) => (Array.isArray(v) ? v.join(", ") : String(v))).join(" · ")}</div>}
-                {s.summary && <div className="src">→ {s.summary}</div>}
-              </div>
-            ))}
-            {busy && k === turns.length - 1 && !t.answer && t.steps.length === 0 && <p className="spin">Planning…</p>}
-            {!busy || k < turns.length - 1 ? <div className="src" style={{ marginTop: 6 }}>{t.steps.length} tool call{t.steps.length === 1 ? "" : "s"} · Claude + Tavily</div> : null}
-          </div>
-          <div className="card">
-            <h3>Karl's answer {t.answer && !t.error && !(busy && k === turns.length - 1) && <ReadAloud parts={[t.answer]} lang={lang} style={{ float: "right" }} />}</h3>
-            {t.error && <p>⚠️ {t.error}</p>}
-            {t.answer ? <Md text={t.answer} /> : !t.error && <p className="spin">{t.steps.some((s) => s.state === "run") ? "Gathering live facts…" : "Thinking…"}</p>}
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

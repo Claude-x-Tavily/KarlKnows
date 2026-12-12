@@ -271,3 +271,4 @@ select option{background:var(--surface);color:var(--ink)}
 .how-pop{position:absolute;top:calc(100% + 10px);right:0;width:350px;padding:18px 20px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--surface);color:var(--ink);box-shadow:0 16px 40px var(--shadow);font:16px/1.5 var(--body);text-align:left}
 .how-pop p{margin:10px 0 0}
 .how-pop .how-lead{margin:0;font:700 20px/1.25 var(--display)}
+@media(max-width:420px){.loc-label{display:none}}

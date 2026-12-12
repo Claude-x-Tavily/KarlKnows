@@ -80,7 +80,7 @@
 .pulse-ci{margin-top:10px;font-size:15px}.pulse-line{display:block;margin:8px 0 0;font-size:14px;text-align:left;border:0;background:none;padding:0;font-family:inherit;color:var(--ink)}.pulse-line.link{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .navlink .cm-badge{margin-left:6px;height:18px;min-width:18px;font-size:11px}
 /* drives + wallet */
-.wallet{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:#FBF6EC;border:1px solid #F1DDB4;margin:10px 0}
+.wallet{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:#FBF6EC;border:1px solid #F1DDB4;margin:10px 0;color:#2a1d05}.wallet .muted{color:#6b5a3a}
 .coin{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#F5C542,#C9921A);color:#1a1200;font:800 15px var(--display);flex:none;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
 .drives{margin-top:8px;padding:8px;border-radius:12px;background:#FDFBF4;border:1px dashed #E6D7AE}
 .drive-card{display:flex;gap:10px;width:100%;text-align:left;border:0;background:#fff;border-radius:10px;padding:8px;margin-top:6px;font:inherit;color:var(--ink);cursor:pointer}
@@ -97,7 +97,7 @@
 .drive-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;margin-top:20px;align-items:start}@media(max-width:820px){.drive-grid{grid-template-columns:1fr}}
 .drive-story{font-size:17px;line-height:1.6}
 .drive-side{position:sticky;top:80px}.drive-raised b{font:800 30px var(--display)}
-.amts{display:flex;gap:6px;margin:12px 0}.amts .tab{flex:1;justify-content:center}.tab.on{background:var(--ink)!important;color:#fff!important;border-color:var(--ink)!important}
+.amts{display:flex;gap:6px;margin:12px 0}.amts .tab{flex:1;justify-content:center}.amts .tab.on{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
 .need{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .upd{padding:8px 0;border-bottom:1px solid var(--line)}.upd p{margin:2px 0}
 .sup{display:flex;justify-content:space-between;padding:3px 0}
