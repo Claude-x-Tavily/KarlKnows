@@ -7,8 +7,37 @@ const SFMap = dynamic(() => import("@/components/SFMap"), { ssr: false });
 const LANGS = ["English", "Español", "中文", "Tagalog", "Tiếng Việt", "Русский"];
 
 async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  return r.json();
+  try {
+    const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+    const j = await r.json();
+    if (!body && r.ok) localStorage["karl:" + path] = JSON.stringify({ ...j, _cachedAt: Date.now() }); // last good copy for bad connections
+    return j;
+  } catch (e) {
+    const c = !body && localStorage["karl:" + path];
+    if (c) return { ...JSON.parse(c), _stale: true };
+    throw e;
+  }
+}
+const mins = (t) => Math.max(0, Math.round((Date.now() - t) / 60000));
+
+function PowerCard() {
+  const [o, setO] = useState(null);
+  useEffect(() => { api("/api/outages").then(setO).catch((e) => setO({ error: String(e) })); }, []);
+  if (!o) return <div className="card"><h3>⚡ Power outages</h3><p className="spin">Reading PG&amp;E + PowerOutage.us…</p></div>;
+  const when = o._stale ? `⚠ offline, saved ${mins(o._cachedAt)} min ago` : "just now";
+  return (
+    <div className="card">
+      <h3>⚡ Power outages</h3>
+      {o.error ? <p className="muted">Unavailable: {o.error}</p> : <>
+        {o.city && <div><b>{o.city.customersOut}</b> customers out in San Francisco <span className="muted">({o.city.updated})</span></div>}
+        {o.county && <div><b>{o.county.customersOut}</b> in SF County <span className="muted">({o.county.updated})</span></div>}
+        {o.pge && <div><b>{o.pge.customers?.toLocaleString()}</b> affected across PG&amp;E's whole system, {o.pge.outages} outages <span className="muted">(as of {o.pge.asOf})</span></div>}
+        {!o.city && !o.county && !o.pge && <p className="muted">Couldn't read the outage pages. Use the links below.</p>}
+        <p className="muted">Scopes differ: city/county from PowerOutage.us, system-wide from PG&amp;E. Not a restoration estimate. Fetched {when}.</p>
+        <Src url={o.sources?.pge} /> <Src url={o.sources?.county} />
+      </>}
+    </div>
+  );
 }
 const Src = ({ url }) => url ? <a className="src" href={url} target="_blank" rel="noreferrer">↗ {new URL(url).hostname.replace("www.", "")}</a> : null;
 
@@ -24,6 +53,7 @@ function Alerts({ alerts }) {
   const list = alerts.alerts || (alerts.items || []).map((i) => ({ title: i.title, what: i.content, source: i.url, severity: "info" }));
   return (
     <div className="grid">
+      <PowerCard />
       <div className="card">
         <h3>What's happening in SF now</h3>
         {list.length === 0 && <p className="muted">No active alerts found.</p>}
