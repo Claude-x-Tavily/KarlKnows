@@ -1,1 +1,4 @@
-export default {};
+export default {
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+};
