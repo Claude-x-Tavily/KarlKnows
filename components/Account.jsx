@@ -5,14 +5,15 @@ import { createClient } from "@supabase/supabase-js";
 // Login (Supabase magic link) + profile. Profile lives in the user's Supabase auth metadata when signed in,
 // and on this device (localStorage) otherwise, so personalization works even before login.
 const LKEY = "karl-profile";
-const EMPTY = { name: "", address: "", neighborhood: "", language: "English", needs: "" };
+const EMPTY = { name: "", address: "", neighborhood: "", language: "English", needs: "", communities: "", subs: ["flood", "power", "quake"] };
+const SUBS = [["flood", "🌊 Flood"], ["power", "⚡ Power"], ["quake", "🫨 Earthquake"], ["air", "🌫️ Air quality / smoke"], ["heat", "🌡️ Heat"], ["rumors", "🕵️ Rumor alerts"]];
 const loadLocal = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(LKEY) || "{}") }; } catch { return EMPTY; } };
 const saveLocal = (p) => { try { localStorage.setItem(LKEY, JSON.stringify(p)); } catch {} };
 
 // Demo mode: a no-credentials demo user with a preloaded profile and circle. Real device data is backed up
 // and restored on exit; nothing in demo mode is ever sent to Supabase.
 const DKEY = "karl-demo";
-export const DEMO_PROFILE = { name: "Alex (demo)", address: "3200 Fillmore St", neighborhood: "Marina", language: "English", needs: "2 kids (4 and 7), no car" };
+export const DEMO_PROFILE = { name: "Alex (demo)", address: "3200 Fillmore St", neighborhood: "Marina", language: "English", needs: "2 kids (4 and 7), no car", communities: "Marina Neighbors, Marina Middle School parents", subs: ["flood", "power", "quake", "air"] };
 const DEMO_PEOPLE = [
   { id: 1, name: "Mom", phone: "", address: "4200 Judah St, Outer Sunset", needs: "82, on oxygen at home, speaks Cantonese, lives alone" },
   { id: 2, name: "Sam (partner)", phone: "", address: "101 California St, Financial District", needs: "at work downtown, commutes by BART" },
@@ -177,6 +178,11 @@ export function AccountPanel({ onClose }) {
           {inp("address", "Home address (e.g. 2400 Mission St)")}
           {inp("neighborhood", "Neighborhood (e.g. Mission, Marina, Sunset)")}
           <select value={f.language || "English"} onChange={(e) => setF({ ...f, language: e.target.value })}>{LANGS.map((l) => <option key={l}>{l}</option>)}</select>
+          <input placeholder="Communities (e.g. Marina Neighbors, school parents, building group)" value={f.communities || ""} onChange={(e) => setF({ ...f, communities: e.target.value })} />
+          <div>
+            <div className="src" style={{ marginBottom: 4 }}>Alert subscriptions</div>
+            <div className="row">{SUBS.map(([k, l]) => { const on = (f.subs || []).includes(k); return <button key={k} type="button" className={"tab" + (on ? " on" : "")} onClick={() => setF({ ...f, subs: on ? (f.subs || []).filter((x) => x !== k) : [...(f.subs || []), k] })}>{on ? "✓ " : ""}{l}</button>; })}</div>
+          </div>
           <textarea rows={2} placeholder="Needs & household (e.g. 2 kids, a dog, uses a wheelchair, insulin in fridge, no car)" value={f.needs || ""} onChange={(e) => setF({ ...f, needs: e.target.value })} />
           <button className="go" onClick={save}>{saved ? "✓ Saved" : a.user ? "Save profile" : "Save on this device"}</button>
         </div>
