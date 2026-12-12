@@ -10,10 +10,10 @@ async function rawPOST(req) {
   const { address, lang } = await req.json();
   const where = address || "San Francisco";
   try {
-    const [hazards, shelters] = await Promise.all([
+    const [hazards, shelters, home] = await Promise.all([
       searchAndExtract(
         `${where} San Francisco earthquake liquefaction tsunami flood heat hazard zone emergency preparedness`,
-        { search_depth: "advanced" },
+        {},
         2
       ),
       searchAndExtract(
@@ -21,8 +21,8 @@ async function rawPOST(req) {
         {},
         2
       ),
+      geocode(where),
     ]);
-    const home = await geocode(where);
 
     if (!hasClaude()) {
       return Response.json({
@@ -46,7 +46,7 @@ ${sourcesBlock(hazards.search, hazards.extracted)}
 SHELTER / HELP SOURCES:
 ${sourcesBlock(shelters.search, shelters.extracted)}
 
-Include 3-6 places (shelters, resilience hubs, cooling centers, hospitals, fire stations) near the location; you may add widely known official SF facilities with their real street address. Keep every string under 200 characters.
+Include up to 6 places (shelters, resilience hubs, cooling centers, hospitals, fire stations), but ONLY places named in the sources above, each with the URL of the source that names it. If the sources name none, return an empty list. Never add a place from general knowledge. Keep every string under 200 characters.
 
 Return JSON:
 {
@@ -58,8 +58,10 @@ Return JSON:
  "sources": [{"title":"","url":""}]
 }`;
     const plan = await askClaudeJSON(sys, user);
+    // Safety: drop any place that does not point to a page we actually retrieved.
+    const known = new Set([...(hazards.search.results || []), ...(shelters.search.results || [])].map((r) => r.url));
     const places = await Promise.all(
-      (plan.places || []).slice(0, 6).map(async (p) => ({
+      (plan.places || []).filter((p) => known.has(p.source)).slice(0, 6).map(async (p) => ({
         ...p,
         geo: p.address ? await geocode(p.address) : await geocode(p.name),
       }))

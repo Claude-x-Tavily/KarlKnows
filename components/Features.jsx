@@ -140,7 +140,7 @@ export function OfflinePlan() {
       <h3>Saved plan · {p.address} · {new Date(p.savedAt).toLocaleString()}</h3>
       <p>{pl.summary}</p>
       <h3>Checklist</h3><ul>{(pl.checklist || []).map((c, i) => <li key={i}>{c}</li>)}</ul>
-      <h3>Where to go</h3><ul>{(pl.places || []).map((x, i) => <li key={i}><b>{x.name}</b> {x.address}</li>)}</ul>
+      <h3>Where to go</h3><ul>{(pl.places || []).map((x, i) => <li key={i}><b>{x.name}</b> {x.address}</li>)}{!(pl.places || []).length && <li>No confirmed shelter found nearby. Call 311 for open shelters.</li>}</ul>
       <h3>Emergency numbers</h3><ul><li>911 for life-threatening emergencies</li><li>311 for SF city services</li><li>PG&E outages: 1-800-743-5002</li></ul>
     </div>
   );

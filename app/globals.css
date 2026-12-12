@@ -166,3 +166,15 @@ footer p{margin:0}
 .land-sources{max-width:62ch;margin:28px auto 0;text-align:center;color:var(--slate)}
 @media(max-width:640px){.land-modes{grid-template-columns:1fr}.land-cta .go,.land-cta .ghost{flex:1}}
 .ghost.geo{width:100%;margin-top:12px}
+
+/* home forecast card: tap to open */
+.forecast{margin:14px 0}
+.forecast summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-height:44px;cursor:pointer;list-style:none}
+.forecast summary::-webkit-details-marker{display:none}
+.fc-temp{font:700 32px/1 var(--display)}
+.fc-main{flex:1 1 200px;display:flex;flex-direction:column;min-width:0}
+.fc-chev{width:10px;height:10px;margin:0 6px;border-right:2px solid var(--slate);border-bottom:2px solid var(--slate);transform:rotate(45deg);transition:transform .2s}
+.forecast[open] .fc-chev{transform:rotate(225deg)}
+.fc-body{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.fc-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
+.fc-days>div{display:flex;flex-direction:column}

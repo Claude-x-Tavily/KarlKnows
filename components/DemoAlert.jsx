@@ -14,7 +14,7 @@ export function demoFloodAlert(area) {
     alerts: [
       { title: `DEMO · Flash Flood Warning: ${where}`, severity: "emergency", what: "Simulated: heavy rain and a king tide overwhelm storm drains; 1–2 ft of water reported on streets near 17th & Folsom.", action: "Leave basement units now, move valuables up, never drive through water. Check on neighbors who need help.", source: "https://www.weather.gov/mtr/" },
       { title: "DEMO · Power outages likely", severity: "warning", what: "Simulated: PG&E expects outages in flooded blocks.", action: "Charge phones and medical devices now.", source: "https://pgealerts.alerts.pge.com/outagecenter/" },
-      { title: "Free sandbags (real)", severity: "info", what: "Sunset Elementary, 41st Ave & Ortega, until 2 PM today. Up to 10 per address.", action: "Bring proof of address.", source: "https://www.sfpublicworks.org/services/sandbags" },
+      ...(Date.now() < Date.parse("2026-12-12T14:00:00-08:00") ? [{ title: "Free sandbags (real)", severity: "info", what: "Sunset Elementary, 41st Ave & Ortega, until 2 PM today. Up to 10 per address.", action: "Bring proof of address.", source: "https://www.sfpublicworks.org/services/sandbags" }] : []),
     ],
     nws: [],
   };
