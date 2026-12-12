@@ -134,6 +134,8 @@ THE PERSON (personalize everything to this):
 - Home: ${profile.address || "not given"}${profile.neighborhood ? ` (${profile.neighborhood})` : ""}
 - Language: ${lang}
 - Needs / household: ${profile.needs || "not given"}
+- Communities: ${profile.communities || "none"}
+- Subscribed alert types: ${(profile.subs || []).join(", ") || "none"} (lead with these hazards when relevant)
 - Their people: ${people.length ? people.map((p) => `${p.name} at ${p.address}${p.needs ? ` (${p.needs})` : ""}`).join("; ") : "none saved"}
 
 ${simulatedAlert ? `DEMO DRILL: a SIMULATED alert is active in the app (not real): ${JSON.stringify(simulatedAlert).slice(0, 1500)}
