@@ -2,6 +2,7 @@
 // and streams one personalized answer. Streams NDJSON events so the UI can show each step live.
 import { tavilySearch, tavilyExtract, tavilyResearch } from "@/lib/tavily";
 import { recall, remember } from "@/lib/memory";
+import { getConditions } from "@/lib/conditions";
 import { GET as alertsGET } from "../alerts/route";
 import { GET as floodGET } from "../flood/route";
 import { GET as powerGET } from "../power/route";
@@ -19,6 +20,8 @@ const post = async (h, body) =>
   (await h(new Request(BASE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }))).json();
 
 const TOOLS = [
+  { name: "quakes_and_tides", label: "USGS quakes + NOAA tides", description: "Live USGS earthquakes within 100 km of SF in the last 7 days (magnitude, place, time) and NOAA San Francisco tide predictions (highs/lows, next 72h). Use for 'was that a quake?', aftershocks, 'when is high tide?', king tides and coastal flooding timing.",
+    input_schema: { type: "object", properties: {} } },
   { name: "karl_memory", label: "Karl's memory", description: "Karl's memory for this person and their area: their past questions and answers, what neighbors recently asked, past risk briefings for the area, recent community rumor checks, and the street's real history of flooding/outages (Tavily). Call it in your first round for anything about their home or area.",
     input_schema: { type: "object", properties: { area: { type: "string", description: "street address or neighborhood" } } } },
   { name: "tavily_search", label: "Tavily search", description: "Search the live web with Tavily. Use for anything current or specific not covered by the other tools. Returns titles, urls, snippets and a short answer.",
@@ -47,6 +50,15 @@ const LABEL = Object.fromEntries(TOOLS.map((t) => [t.name, t.label]));
 async function runTool(name, input, ctx) {
   const lang = ctx.lang;
   switch (name) {
+    case "quakes_and_tides": {
+      const c = await getConditions();
+      const pt = (t) => new Date(t).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      const fx = (q) => q && { ...q, time: pt(q.time) };
+      return {
+        quakes: c.quakes?.error ? c.quakes : { ...c.quakes, latest: (c.quakes?.latest || []).map(fx), largest: fx(c.quakes?.largest), source: "https://earthquake.usgs.gov" },
+        tides: c.tides?.error ? c.tides : { predictions: (c.tides?.predictions || []).map((p) => ({ ...p, time: pt(p.time) })), source: "https://tidesandcurrents.noaa.gov/stationhome.html?id=9414290" },
+      };
+    }
     case "karl_memory": return recall({ area: input.area || ctx.area, owner: ctx.owner });
     case "tavily_search": {
       const r = await tavilySearch(input.query, { topic: input.topic || "general", ...(input.time_range ? { time_range: input.time_range } : {}), max_results: 6 });
@@ -75,6 +87,7 @@ function summarize(name, r) {
   if (!r) return "no result";
   if (r.error) return "error: " + String(r.error).slice(0, 80);
   if (name === "tavily_search") return `${(r.results || []).length} results`;
+  if (name === "quakes_and_tides") return `${r.quakes?.error ? "quakes unavailable" : `${r.quakes?.count ?? 0} quakes in 7 days${r.quakes?.largest ? `, largest M${r.quakes.largest.mag}` : ""}`} · ${r.tides?.error ? "tides unavailable" : `${r.tides?.predictions?.length || 0} tide times`}`;
   if (name === "karl_memory") return `${r.yourPastQuestions?.length || 0} of your past questions · ${r.pastRiskBriefingsForArea?.length || 0} past briefings nearby · ${r.neighborsRecentlyAsked?.length || 0} neighbor questions · ${r.streetHistory?.sources?.length || 0} history sources`;
   if (name === "tavily_extract") return `read ${r.length} page${r.length === 1 ? "" : "s"}`;
   return r.headline || r.verdict || r.status || r.risk || (r.summary || "").slice(0, 90) || "done";
