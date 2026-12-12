@@ -22,6 +22,8 @@ The content is strong: live, specific, sourced and actionable ("free sandbags to
 
 ## Fix first (trust and safety)
 
+Findings 1 to 4 are fixed on the `ui-refresh` branch. Finding 5 is still open.
+
 | # | Finding | Fix |
 |---|---|---|
 | 1 | While alerts are still loading, the main button says **"Stay ready · ALL-CLEAR"** (`components/People.jsx`, `TapForHelp`). The first load took over 20 seconds here. | Show "Checking alerts…" until there is an answer. |

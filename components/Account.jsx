@@ -144,11 +144,12 @@ export function AccountButton() {
   const [open, setOpen] = useState(false);
   if (!a) return null;
   const who = a.profile.name || a.user?.email?.split("@")[0];
+  const account = a.demo || a.user ? who : who ? `${who} · Sign in` : "Sign in";
   return (
     <>
-      {!a.user && <button className="tab" onClick={enterDemo} title="Log in as a demo user, no credentials needed" style={{ background: "var(--warn)", color: "#1a1200", borderColor: "var(--warn)" }}>▶ Try demo</button>}
-      <button className="tab" onClick={() => setOpen(true)}>
-        {a.demo ? `🧪 ${who}` : a.user ? `👤 ${who}` : who ? `👤 ${who} · Sign in` : "👤 Sign in"}
+      {!a.user && <button className="tab" onClick={enterDemo} title="Log in as a demo user, no credentials needed" style={{ background: "var(--warn)", color: "#1a1200", borderColor: "var(--warn)" }}>▶ <span className="hdr-wide">Try demo</span><span className="hdr-narrow">Demo</span></button>}
+      <button className="tab" onClick={() => setOpen(true)} aria-label={account} title={account}>
+        {a.demo ? "🧪" : "👤"}<span className="hdr-wide">{account}</span>
       </button>
       {open && <AccountPanel onClose={() => setOpen(false)} />}
     </>

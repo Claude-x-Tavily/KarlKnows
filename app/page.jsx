@@ -72,7 +72,7 @@ const NWS_URL = "https://www.weather.gov/mtr/";
 const alertWords = (d, list) => [d?.headline || d?.digest, d?.forYou, ...list.flatMap((a) => [a.title, a.what, a.action])];
 
 function AlertsBanner({ alerts, lang }) {
-  if (!alerts) return <div className="banner"><span className="dot" /> <span className="spin">Karl is checking NWS + live news for San Francisco…</span></div>;
+  if (!alerts) return <div className="banner"><span className="dot" style={{ background: "var(--slate)" }} /> <span className="spin">Karl is checking NWS + live news for San Francisco…</span></div>;
   if (alerts.error) return <div className="banner">Alerts unavailable: {alerts.error} <Src url={NWS_URL} /></div>;
   const st = alerts.status || "advisory";
   return <><div className={"banner " + st}><span className="dot" style={{ background: st === "all-clear" ? "var(--ok)" : st === "emergency" ? "var(--bad)" : "var(--warn)" }} /><span className="msg"><b>{st.replace("-", " ")}.</b> {alerts.headline || alerts.digest}{alerts.forYou && <><br /><span style={{ opacity: .9 }}>✨ <b>For you:</b> {alerts.forYou}</span></>}</span></div>

@@ -92,9 +92,11 @@ const LOCAL_HELP = [
 export function TapForHelp({ alerts, onGoPeople }) {
   const [open, setOpen] = useState(false);
   const [people] = usePeople();
-  const st = alerts?.status || (alerts?.error ? "unavailable" : "all-clear");
+  // No answer yet is not an all-clear.
+  const st = !alerts ? "checking" : alerts.error ? "unavailable" : alerts.status || "advisory";
+  const unknown = st === "checking" || st === "unavailable";
   const tier = st === "emergency" || st === "warning" ? "high" : st === "advisory" ? "mid" : "low";
-  const label = { high: "🆘 TAP FOR HELP", mid: "💛 Check on your people", low: "🛟 Stay ready" }[tier];
+  const label = unknown ? "🛟 Get help" : { high: "🆘 TAP FOR HELP", mid: "💛 Check on your people", low: "🛟 Stay ready" }[tier];
   const top = (alerts?.alerts || [])[0];
   const circleMsg = `Karl Knows alert: ${alerts?.headline || "SF emergency"}. I'm checking in. Are you safe? Reply OK or call me.`;
   const phones = people.map((p) => p.phone).filter(Boolean).join(",");
@@ -107,19 +109,19 @@ export function TapForHelp({ alerts, onGoPeople }) {
         className="go"
         style={{
           width: "100%", padding: tier === "high" ? "18px" : "12px", fontSize: tier === "high" ? 20 : 15,
-          background: tier === "high" ? "var(--bad)" : tier === "mid" ? "var(--warn)" : "var(--card)",
+          background: tier === "high" ? "var(--bad-fill)" : tier === "mid" ? "var(--warn)" : "var(--card)",
           color: tier === "low" ? "var(--text)" : tier === "high" ? "#fff" : "#000",
           border: tier === "low" ? "1px solid var(--line)" : 0,
-          animation: tier === "high" ? "p 1.2s infinite" : "none",
+          animation: tier === "high" ? "helpring 1.6s ease-out infinite" : "none",
         }}
       >
-        {label} <span style={{ fontWeight: 400, fontSize: 13 }}>· {alerts?.demo ? "DEMO · " : ""}{st.toUpperCase()}</span>
+        {label} <span style={{ fontWeight: 400, fontSize: 13 }}>· {alerts?.demo ? "DEMO · " : ""}{st === "checking" ? "CHECKING ALERTS…" : st === "unavailable" ? "ALERTS UNAVAILABLE" : st.toUpperCase()}</span>
       </button>
       {open && (
         <div className="card" style={{ marginTop: 8 }}>
           {tier === "high" && (
             <div className="row" style={{ marginBottom: 12 }}>
-              <a href="tel:911" className="go" style={{ textDecoration: "none", background: "var(--bad)", color: "#fff", padding: "14px 20px", fontSize: 18 }}>📞 Call 911</a>
+              <a href="tel:911" className="go" style={{ textDecoration: "none", background: "var(--bad-fill)", color: "#fff", padding: "14px 20px", fontSize: 18 }}>📞 Call 911</a>
               <a href={`sms:${phones}?&body=${encodeURIComponent(circleMsg)}`} className="go" style={{ textDecoration: "none", padding: "14px 20px", fontSize: 16 }}>📣 Alert my circle ({people.length})</a>
             </div>
           )}
@@ -140,7 +142,8 @@ export function TapForHelp({ alerts, onGoPeople }) {
           )}
           <h3 style={{ marginTop: 12 }}>Local help</h3>
           {LOCAL_HELP.map((h) => <div key={h.tel}><a href={"tel:" + h.tel}>📞 {h.name}</a></div>)}
-          {tier === "low" && <p className="muted">No active emergency. Build your plan in Prepare and add your people so Karl can help fast if things change.</p>}
+          {unknown && <p className="muted">{st === "checking" ? "Karl is still checking for alerts." : "Alerts couldn't be checked. See weather.gov."} In danger, call 911.</p>}
+          {tier === "low" && !unknown && <p className="muted">No active emergency. Build your plan in Prepare and add your people so Karl can help fast if things change.</p>}
           <div className="src" style={{ marginTop: 8 }}>Karl never contacts anyone for you. Every call or text is one tap, and you send it.</div>
         </div>
       )}
