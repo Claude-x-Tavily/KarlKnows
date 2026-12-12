@@ -250,3 +250,14 @@ body[data-sky="night"]{--sky:linear-gradient(180deg,#C7D0E4 0%,#DCDDE6 40%,#F6F1
   .maplibregl-ctrl-attrib{background:rgba(19,28,46,.8)!important;color:var(--slate)}
   .leaflet-container{filter:invert(.92) hue-rotate(180deg) brightness(.9)}
 }
+
+/* selects: one consistent control with a custom chevron in light and dark */
+select{-webkit-appearance:none;appearance:none;cursor:pointer;font-weight:600;line-height:1.2;padding-right:38px!important;text-overflow:ellipsis;white-space:nowrap;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2314213D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center;background-size:12px 8px}
+select:hover{border-color:var(--ink)}
+select option{background:var(--surface);color:var(--ink)}
+.lang select{min-height:44px;padding:10px 16px}
+@media(prefers-color-scheme:dark){select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23EAE6DF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
+@media(max-width:720px){.topbar .lang select{max-width:118px;min-height:40px;padding:8px 32px 8px 12px!important;background-position:right 10px center;font-size:15px}}
+@media(max-width:720px){.topbar>span:empty{display:none}}
