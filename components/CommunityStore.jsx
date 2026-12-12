@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { useAccount } from "@/components/Account";
-import { COMMUNITIES, GROUPS, NEIGHBORS, seedMessages, communityFor, matchHelpers } from "@/lib/communitySeed";
+import { COMMUNITIES, GROUPS, BASE_GROUPS, NEIGHBORS, seedMessages, communityFor, matchHelpers } from "@/lib/communitySeed";
 
 // Neighborhood communities: one store, three backends.
 //   demo  – the demo user; everything on this device, seeded, with scripted neighbors who answer back. Never touches Supabase.
@@ -21,11 +21,11 @@ function getSb() {
 
 function freshLocal(demo) {
   return {
-    v: 2, demo,
+    v: 3, demo,
     memberships: demo ? { marina: { role: "admin", muted: false } } : {},
     groupJoined: demo ? ["marina-chestnut", "marina-nert", "marina-parents", "marina-seniors", "marina-3150-fillmore"] : [],
     lastRead: demo ? { "marina-chestnut": new Date(Date.now() - 50 * 60000).toISOString(), "marina-seniors": new Date(Date.now() - 90 * 60000).toISOString() } : {},
-    messages: seedMessages(),
+    messages: demo ? seedMessages() : [],   // real users start empty: no mocked chat outside demo
     created: [],                       // groups made on this device
     mySkills: demo ? ["CPR", "Spanish speaker"] : [], mySupplies: demo ? ["car (5 seats)", "water (10 gal)"] : [],
     myBlock: demo ? "Fillmore & Chestnut" : "",
@@ -84,7 +84,7 @@ export function CommunityProvider({ children, alerts }) {
     if (mode !== "demo" && mode !== "local") return;
     let st;
     try { st = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
-    if (!st || st.v !== 2) st = freshLocal(mode === "demo");
+    if (!st || st.v !== 3) st = freshLocal(mode === "demo");
     setS(st);
     const onStorage = (e) => { if (e.key === KEY && e.newValue) setS(JSON.parse(e.newValue)); };
     window.addEventListener("storage", onStorage);
@@ -140,8 +140,8 @@ export function CommunityProvider({ children, alerts }) {
         neighbors: live.neighbors, mySkills: mine?.skills || [], mySupplies: mine?.supplies || [], myBlock: mine?.block || "" };
     }
     if (!S) return null;
-    return { communities: COMMUNITIES, groups: [...GROUPS, ...(S.created || [])], messages: S.messages, memberships: S.memberships, groupJoined: S.groupJoined, lastRead: S.lastRead,
-      neighbors: NEIGHBORS, mySkills: S.mySkills, mySupplies: S.mySupplies, myBlock: S.myBlock };
+    return { communities: COMMUNITIES, groups: [...(mode === "demo" ? GROUPS : BASE_GROUPS), ...(S.created || [])], messages: S.messages, memberships: S.memberships, groupJoined: S.groupJoined, lastRead: S.lastRead,
+      neighbors: mode === "demo" ? NEIGHBORS : [], mySkills: S.mySkills, mySupplies: S.mySupplies, myBlock: S.myBlock };
   }, [mode, S, live]);
 
   const home = useMemo(() => (data ? communityFor(profile.neighborhood || profile.address, data.communities) : null), [data, profile.neighborhood, profile.address]);
@@ -177,8 +177,9 @@ export function CommunityProvider({ children, alerts }) {
     if (mode === "live") {
       const { error } = await sb.from("community_members").insert({ community_id: cid, user_id: user.id, display_name: myName, skills: data.mySkills, supplies: data.mySupplies, block: data.myBlock || null });
       if (error && !/duplicate/.test(error.message)) return setToast(error.message);
+      await sb.from("group_members").insert({ group_id: cid + "-general", user_id: user.id });
       await loadLive();
-    } else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { role: "member", muted: false } } }));
+    } else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { role: "member", muted: false } }, groupJoined: [...new Set([...s.groupJoined, cid + "-general"])] }));
     setToast("Joined. You'll get this community's announcements and alerts.");
     return annId;
   }
@@ -188,7 +189,7 @@ export function CommunityProvider({ children, alerts }) {
       await sb.from("group_members").delete().eq("user_id", user.id).in("group_id", gids);
       await sb.from("community_members").delete().eq("community_id", cid).eq("user_id", user.id);
       await loadLive();
-    } else upd((s) => { const m = { ...s.memberships }; delete m[cid]; const gids = GROUPS.concat(s.created || []).filter((g) => g.community_id === cid).map((g) => g.id); return { ...s, memberships: m, groupJoined: s.groupJoined.filter((g) => !gids.includes(g)) }; });
+    } else upd((s) => { const m = { ...s.memberships }; delete m[cid]; const gids = (mode === "demo" ? GROUPS : BASE_GROUPS).concat(s.created || []).filter((g) => g.community_id === cid).map((g) => g.id); return { ...s, memberships: m, groupJoined: s.groupJoined.filter((g) => !gids.includes(g)) }; });
   }
   async function joinGroup(gid) {
     if (needAccount()) return;
@@ -206,9 +207,17 @@ export function CommunityProvider({ children, alerts }) {
     else upd((s) => ({ ...s, memberships: { ...s.memberships, [cid]: { ...s.memberships[cid], muted } } }));
   }
   async function createGroup(cid, name, emoji, description) {
-    if (mode === "live") return setToast("New groups are created by admins in Supabase for now.");
     const id = cid + "-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 30) + "-" + Date.now().toString(36).slice(-4);
-    upd((s) => ({ ...s, created: [...(s.created || []), { id, community_id: cid, kind: "group", name, emoji: emoji || "💬", description, admin_only: false, sort: 90 }], groupJoined: [...s.groupJoined, id] }));
+    const row = { id, community_id: cid, kind: "group", name, emoji: emoji || "💬", description, admin_only: false, sort: 90 };
+    if (mode === "live") {
+      if (needAccount()) return;
+      const { error } = await sb.from("community_groups").insert(row);
+      if (error) { setToast(error.message.includes("row-level") ? "Join the community first to create a group." : error.message); return; }
+      await sb.from("group_members").insert({ group_id: id, user_id: user.id });
+      await loadLive();
+      return id;
+    }
+    upd((s) => ({ ...s, created: [...(s.created || []), row], groupJoined: [...s.groupJoined, id] }));
     addLocal({ group_id: id, author_name: "Karl", author_role: "karl", kind: "system", body: `${myName} created "${name}".` });
     return id;
   }

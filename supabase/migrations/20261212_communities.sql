@@ -103,6 +103,8 @@ do $$ begin
   -- Anyone (even signed out) can browse communities, groups and announcements.
   create policy "communities readable" on communities for select using (true);
   create policy "groups readable" on community_groups for select using (true);
+  create policy "members create groups" on community_groups for insert to authenticated with check (
+    kind = 'group' and admin_only = false and community_role(community_id) is not null);
   create policy "members readable" on community_members for select to authenticated using (true);
   create policy "group members readable" on group_members for select to authenticated using (true);
 
@@ -203,7 +205,7 @@ do $$ begin
 exception when duplicate_object then null; when undefined_object then null; end $$;
 alter table community_messages replica identity full;
 
--- ---------- seed: SF neighborhood communities ----------
+-- ---------- SF neighborhood communities (structure only, no messages) ----------
 insert into communities (id, name, neighborhood, aliases, emoji, description, lat, lng) values
   ('marina', 'Marina Neighbors', 'Marina', '{marina district,cow hollow}', '⛵', 'Marina and Cow Hollow. Landfill + liquefaction zone: quake and king-tide prep together.', 37.8037, -122.4368),
   ('mission', 'Mission Mutual Aid', 'Mission', '{mission district,the mission}', '🌮', 'The Mission. Bilingual (English/Español). Flooding around 17th & Folsom, heat, outages.', 37.7599, -122.4148),
@@ -219,53 +221,7 @@ insert into community_groups (id, community_id, kind, name, emoji, description, 
 select c.id || '-announcements', c.id, 'announcements', 'Announcements', '📣', 'Official alerts and updates from moderators. Everyone in the community gets these.', true, 0 from communities c
 on conflict (id) do nothing;
 
-insert into community_groups (id, community_id, name, emoji, description, sort) values
-  ('marina-chestnut', 'marina', 'Chestnut St block', '🏠', 'Chestnut between Fillmore and Divisadero', 10),
-  ('marina-nert', 'marina', 'Marina NERT team', '🦺', 'Neighborhood Emergency Response Team volunteers', 20),
-  ('marina-parents', 'marina', 'Marina parents', '🧒', 'School pickups, kid-safe plans, carpools', 30),
-  ('marina-seniors', 'marina', 'Seniors & check-ins', '🧓', 'Looking after neighbors who live alone', 40),
-  ('marina-3150-fillmore', 'marina', '3150 Fillmore (building)', '🏢', 'Residents of 3150 Fillmore', 50),
-  ('mission-17th', 'mission', '17th & Folsom flood block', '🌊', 'Basement units near the old Mission Creek', 10),
-  ('mission-familias', 'mission', 'Familias de la Misión', '👨‍👩‍👧', 'Padres y familias · bilingual', 20),
-  ('mission-nert', 'mission', 'Mission NERT', '🦺', 'NERT volunteers', 30),
-  ('sunset-judah', 'outer-sunset', 'Judah St (40th–48th)', '🏠', 'Judah between 40th and 48th', 10),
-  ('sunset-seniors', 'outer-sunset', 'Sunset seniors 長者', '🧓', 'Daily check-ins for neighbors living alone', 20),
-  ('sunset-nert', 'outer-sunset', 'Outer Sunset NERT', '🦺', 'NERT volunteers', 30),
-  ('richmond-nert', 'richmond', 'Richmond NERT', '🦺', 'NERT volunteers', 10),
-  ('tenderloin-sro', 'tenderloin', 'SRO residents', '🏢', 'SRO tenants and building managers', 10),
-  ('bayview-nert', 'bayview', 'Bayview NERT', '🦺', 'NERT volunteers', 10),
-  ('soma-towers', 'soma', 'High-rise residents', '🏢', 'Elevators, water pumps and stairwell plans', 10),
-  ('chinatown-seniors', 'chinatown', '長者互助 Senior mutual aid', '🧓', 'Cantonese-first check-ins', 10)
+-- One general chat per community. Neighbors create block/building/NERT groups themselves; no fake messages are seeded.
+insert into community_groups (id, community_id, kind, name, emoji, description, admin_only, sort)
+select c.id || '-general', c.id, 'group', 'Neighbors chat', '💬', 'Everyone in ' || c.neighborhood || '. Ask for help, offer help, share what you see.', false, 10 from communities c
 on conflict (id) do nothing;
-
--- Seed messages only once per group (skipped if a group already has messages).
-insert into community_messages (group_id, author_name, author_role, kind, body, meta, pinned, reactions, created_at)
-select v.group_id, v.author_name, v.author_role, v.kind, v.body, v.meta::jsonb, v.pinned, v.reactions::jsonb, now() - (v.mins || ' minutes')::interval
-from (values
-  ('marina-announcements','Karl (official alerts)','karl','alert','NWS: Coastal Flood Advisory for San Francisco shoreline, 10 AM–2 PM. King tide plus surge could flood Marina Blvd and the Marina Green lots.','{"key":"seed-coastal","severity":"advisory","source":"https://www.weather.gov/mtr/"}',false,'{"🙏":["s1","s2","s3"]}',300),
-  ('marina-announcements','Priya (admin)','admin','text','Welcome to Marina Neighbors 👋 Announcements are for official alerts and moderator updates. Chat in the groups below. In an emergency call 911 first.','{}',true,'{"❤️":["s1","s2","s4","s5"]}',2880),
-  ('marina-announcements','Priya (admin)','admin','text','Free sandbags this weekend at the Marina Green parking lot (Sat 9–1). Bring proof of address, up to 10 per household.','{"source":"https://www.sfpublicworks.org/services/sandbags"}',false,'{"👍":["s1","s2","s3","s6"]}',240),
-  ('marina-announcements','Priya (admin)','admin','poll','When should we hold the block prep night?','{"options":["Tue 7 PM","Thu 7 PM","Sat 10 AM"],"votes":{"0":["s1","s2"],"1":["s3","s4","s5"],"2":["s6"]}}',false,'{}',200),
-  ('marina-chestnut','Rosa M.','member','text','Anyone else''s garage drain backing up? Water is pooling by 2250 Chestnut.','{}',false,'{"😮":["s2"]}',95),
-  ('marina-chestnut','Tom (moderator)','moderator','text','Reported it to 311 (#311-20261212-4471). Public Works says a crew is coming within 2 hours.','{}',false,'{"🙏":["s1","s3","s4"]}',80),
-  ('marina-chestnut','Jules K.','member','offer','I have a generator and 2 spare extension cords. Happy to keep fridges with insulin or CPAP machines running if power goes out.','{"category":"Power","status":"open"}',true,'{"❤️":["s1","s2","s3","s4"]}',70),
-  ('marina-chestnut','Ben A.','member','request','Need a ride to the cooling center at the Moscone Rec Center for my dad (uses a cane) around 3 PM.','{"category":"Ride","status":"open"}',false,'{}',40),
-  ('marina-chestnut','Rosa M.','member','text','Thanks Tom! Also, Mrs. Chen at 3150 Fillmore doesn''t have a phone with texts. I''ll knock on her door if anything happens.','{}',false,'{"❤️":["s2","s5"]}',25),
-  ('marina-nert','Tom (moderator)','moderator','text','NERT staging point if we activate: Marina Middle School yard (3500 Fillmore). Radios on channel 3.','{}',true,'{"👍":["s1","s2"]}',600),
-  ('marina-nert','Aisha (NERT)','member','checkin','Monthly drill check-in: are your go-bag and radio ready?','{"answers":{"s1":{"status":"safe","name":"Tom"},"s2":{"status":"safe","name":"Jules K."},"s3":{"status":"help","name":"Ben A."}}}',false,'{}',500),
-  ('marina-parents','Lena P.','member','text','If there''s a big quake during school hours, Marina Middle keeps kids on site until a listed adult picks up. Update your emergency card!','{"source":"https://www.sfusd.edu/"}',true,'{"🙏":["s1","s2","s3"]}',720),
-  ('marina-parents','Marco D.','member','offer','I walk to Marina Middle at 3 PM every day and can bring 2 extra kids home on Fillmore if parents are stuck downtown.','{"category":"Kids","status":"open"}',false,'{"❤️":["s1"]}',150),
-  ('marina-seniors','Rosa M.','member','text','Daily round: checked on Mrs. Chen (91) and Mr. Alvarez. Both fine, Mrs. Chen needs batteries for her flashlight.','{}',false,'{"❤️":["s1","s2"]}',60),
-  ('marina-seniors','Jules K.','member','offer','Dropping off AA batteries and water to anyone who needs them on my block this afternoon.','{"category":"Supplies","status":"open"}',false,'{}',45),
-  ('marina-3150-fillmore','Building manager','admin','text','Elevator inspection tomorrow 9–11 AM. If you need help with stairs, reply here.','{}',true,'{}',400),
-  ('mission-announcements','Karl (official alerts)','karl','alert','Heavy rain tonight. Basements near 17th & Folsom flooded in past storms. Move valuables up and keep drains clear.','{"key":"seed-mission-rain","severity":"warning","source":"https://sfpuc.org/"}',false,'{"🙏":["s1","s2"]}',180),
-  ('mission-17th','Diego R.','member','request','Mi apartamento está en el sótano. Need help moving boxes upstairs before 8 PM. Tengo pizza 🍕','{"category":"Hands","status":"open"}',false,'{"💪":["s1","s2"]}',50),
-  ('mission-17th','Carmen V.','member','offer','Tengo 20 sacos de arena (sandbags) extra en el garaje, 18th & Shotwell. Come get them.','{"category":"Supplies","status":"open"}',true,'{"🙏":["s1","s2","s3"]}',35),
-  ('mission-familias','Carmen V.','moderator','text','Recordatorio: el centro de recursos de la Misión está abierto mañana 10–4. Resource center open tomorrow 10–4.','{}',false,'{"👍":["s1"]}',300),
-  ('outer-sunset-announcements','Wei (admin)','admin','text','High surf and wind advisory through tomorrow. Stay off Ocean Beach; secure trash bins and patio furniture.','{"source":"https://www.weather.gov/mtr/"}',true,'{"👍":["s1","s2"]}',150),
-  ('sunset-seniors','Wei (admin)','admin','checkin','早晨! Morning check-in for neighbors living alone. Tap safe or need help.','{"answers":{"s1":{"status":"safe","name":"Mrs. Lau"},"s2":{"status":"safe","name":"Mr. Wong"},"s3":{"status":"help","name":"Mrs. Ho (needs groceries)"}}}',false,'{}',90),
-  ('sunset-judah','Kevin T.','member','offer','I have a truck and can do hardware-store runs for sandbags and plywood today.','{"category":"Ride","status":"open"}',false,'{"🙌":["s1"]}',120),
-  ('tenderloin-announcements','Karl (official alerts)','karl','alert','Cooling center open at Tenderloin Rec Center, 570 Ellis St, 10 AM–8 PM. Water and charging available.','{"key":"seed-tl-cool","severity":"info","source":"https://sf.gov/"}',false,'{}',220),
-  ('bayview-announcements','Andre (admin)','admin','text','Air quality is moderate today. N95 masks at the Bayview library while supplies last.','{}',false,'{"👍":["s1"]}',260)
-) as v(group_id, author_name, author_role, kind, body, meta, pinned, reactions, mins)
-where not exists (select 1 from community_messages x where x.group_id = v.group_id);

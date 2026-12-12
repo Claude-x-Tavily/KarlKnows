@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { WalletLine } from "@/components/Drives";
 
 // Login (Supabase magic link) + profile. Profile lives in the user's Supabase auth metadata when signed in,
 // and on this device (localStorage) otherwise, so personalization works even before login.
@@ -173,6 +174,7 @@ export function AccountPanel({ onClose }) {
           <button className="tab" onClick={onClose}>✕</button>
         </div>
         <p className="muted" style={{ marginTop: 6 }}>Karl uses this to personalize every answer and the alerts you see.</p>
+        <WalletLine />
         <div style={{ display: "grid", gap: 8 }}>
           {inp("name", "Your first name")}
           {inp("address", "Home address (e.g. 2400 Mission St)")}
