@@ -20,7 +20,7 @@ async function forecast() {
 async function rawGET(req) {
   const lang = new URL(req.url).searchParams.get("lang") || "English";
   try {
-    const [fc, web, official] = await Promise.all([
+    const [fc, official, web] = await Promise.all([
       forecast(),
       tavilySearch("San Francisco free sandbags distribution location hours this week storm preparedness", {
         include_domains: ["sfpublicworks.org", "sf.gov", "sfdem.org", "sfpuc.gov", "sf72.org"], max_results: 5, search_depth: "advanced", include_raw_content: false,

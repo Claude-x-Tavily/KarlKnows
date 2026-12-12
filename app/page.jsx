@@ -299,7 +299,8 @@ function HomeInner() {
   const [points, setPoints] = useState([]);
   useEffect(() => {
     const qs = new URLSearchParams({ lang, area, needs: profile.needs || "" });
-    api("/api/alerts?" + qs).then(setAlerts).catch((e) => setAlerts({ error: String(e) }));
+    // A simulated (demo) alert stays until the demo ends; real data never overwrites it mid-demo.
+    api("/api/alerts?" + qs).then((a) => setAlerts((prev) => (prev?.demo ? prev : a))).catch((e) => setAlerts((prev) => (prev?.demo ? prev : { error: String(e) })));
   }, [lang, area, profile.needs]);
   // Warm the citywide feeds in the background so their tabs open instantly.
   useEffect(() => {
