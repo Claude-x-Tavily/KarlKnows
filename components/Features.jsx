@@ -16,7 +16,7 @@ export function Flood({ lang }) {
   return (
     <div>
       {(d.today || []).map((t, i) => (
-        <div key={i} className="banner warning" style={{ marginBottom: 12 }}>📍 <b>Do this today:</b>&nbsp;{t.text} <Src url={t.url} /></div>
+        <div key={i} className="banner warning" style={{ marginBottom: 12 }}><span>📍</span><span style={{ flex: 1, minWidth: 0 }}><b>Do this today:</b> {t.text} <Src url={t.url} /></span></div>
       ))}
       <div className="card" style={{ marginBottom: 14 }}>
         <span className={"pill " + (RISK[d.risk] || "info")}>flood risk: {d.risk || "?"}</span> <b>{d.headline}</b>
