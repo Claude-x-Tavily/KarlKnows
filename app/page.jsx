@@ -394,7 +394,8 @@ function HomeInner() {
         </>}
         <footer><Logo size={24} animated={false} /><p>Alerts and research link to their sources; tips and checklists are general advice. Not a replacement for 911 or official alerts: sign up for <a href="https://www.sf72.org/alertsf">AlertSF</a>.</p></footer>
       </main>
-      {entered && <Nav className="bottomnav" view={view} go={go} urgent={urgent} />}
+      {/* Phones get the bar on the first screen too, so it never looks missing. A tab there enters as a guest. */}
+      <Nav className="bottomnav" view={view} go={entered ? go : (...to) => { enter("guest"); go(...to); }} urgent={urgent} />
     </CommunityProvider>
   );
 }
